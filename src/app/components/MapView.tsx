@@ -242,6 +242,7 @@ interface MapViewProps {
   units?: HealthUnit[];
   onSelectUnit?: (unit: HealthUnit) => void;
   onLocationChange?: (location: UserLocation) => void;
+  onLocationError?: () => void;
   selectedUnitId?: string;
   showRiskArea?: boolean;
   showRouteToId?: string;
@@ -251,6 +252,7 @@ export function MapView({
   units = healthUnits,
   onSelectUnit,
   onLocationChange,
+  onLocationError,
   selectedUnitId,
   showRiskArea = true,
   showRouteToId,
@@ -294,7 +296,11 @@ export function MapView({
         setShowConsent(false);
         applyLocation(nextLocation);
       },
-      () => setLocationStatus("denied"),
+      () => {
+        setLocationStatus("denied");
+        setShowConsent(false);
+        onLocationError?.();
+      },
       {
         enableHighAccuracy: true,
         timeout: 10000,
@@ -424,7 +430,7 @@ export function MapView({
       <div ref={mapEl} className="map-real size-full" aria-label="Mapa real de Maceió com unidades de saúde" />
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-background/5 via-transparent to-background/20 dark:from-[#070B14]/30 dark:to-[#070B14]/55" />
 
-      <div className="absolute left-3 right-20 top-3 z-[500] flex flex-wrap items-center gap-2 sm:left-4 sm:top-4">
+      <div className="absolute left-3 right-20 top-3 z-[500] flex flex-wrap items-center gap-2 sm:left-4 sm:right-auto sm:top-4">
         <Badge className="gap-2 rounded-full bg-card/95 px-3 py-2 text-foreground shadow-lg backdrop-blur hover:bg-card">
           <MapPin className="size-4 text-[#003B8E] dark:text-[#8ea2ff]" />
           HospMap
@@ -443,7 +449,7 @@ export function MapView({
         <LocateFixed className="size-5 text-[#5B4DFF]" />
       </Button>
 
-      {showConsent && (
+      {showConsent && locationStatus !== "denied" && (
         <Card className="absolute inset-x-3 top-24 z-[500] rounded-3xl border-2 bg-card/95 p-4 shadow-2xl backdrop-blur md:left-auto md:right-5 md:w-[360px]">
           <div className="flex gap-3">
             <ShieldAlert className="mt-0.5 size-5 shrink-0 text-accent" />
@@ -462,12 +468,6 @@ export function MapView({
               </div>
             </div>
           </div>
-        </Card>
-      )}
-
-      {locationStatus === "denied" && (
-        <Card className="absolute inset-x-3 top-24 z-[500] rounded-3xl border-2 bg-card/95 p-3 text-sm shadow-xl backdrop-blur md:left-auto md:right-5 md:w-[340px]">
-          Não foi possível acessar a localização. Você ainda pode usar o mapa e selecionar unidades manualmente.
         </Card>
       )}
 

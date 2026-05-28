@@ -126,6 +126,8 @@ const normalize = (value: string) =>
 export default async function handler(request: any, response: any) {
   const city = normalize(String(request.query?.city || "maceio"));
   const includeNearby = String(request.query?.nearby ?? "true") === "true";
+  const lat = Number(request.query?.lat);
+  const lng = Number(request.query?.lng);
 
   let governmentStatus = "metadata-unavailable";
 
@@ -150,7 +152,7 @@ export default async function handler(request: any, response: any) {
 
   const units = fallbackUnits.filter((unit) => {
     const sameCity = normalize(unit.city) === city;
-    return sameCity || includeNearby;
+    return Number.isFinite(lat) && Number.isFinite(lng) ? true : sameCity || includeNearby;
   });
 
   return response.status(200).json({
@@ -158,6 +160,7 @@ export default async function handler(request: any, response: any) {
     governmentStatus,
     city: request.query?.city || "Maceió",
     includeNearby,
+    location: Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null,
     units,
   });
 }

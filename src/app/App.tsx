@@ -90,6 +90,23 @@ const fileToAttachment = (file: File, kind: TriageAttachment["kind"]) =>
     reader.readAsDataURL(file);
   });
 
+const fetchHealthUnits = async (location?: UserLocation | null) => {
+  const params = new URLSearchParams({
+    city: "Maceio",
+    uf: "AL",
+    nearby: "true",
+  });
+
+  if (location) {
+    params.set("lat", String(location.lat));
+    params.set("lng", String(location.lng));
+  }
+
+  const response = await fetch(`/api/health-units?${params.toString()}`);
+  if (!response.ok) throw new Error("Falha ao buscar unidades");
+  return response.json();
+};
+
 const meningitisQuestions = [
   "Febre alta começou há menos de 24h?",
   "Há rigidez na nuca, manchas roxas ou confusão mental?",
@@ -178,7 +195,8 @@ function Metric({ label, value }: { label: string; value: string }) {
 
 function OnboardingPanel({ onClose }: { onClose: () => void }) {
   return (
-    <Card className="fixed inset-x-3 top-20 z-40 max-h-[calc(100dvh-6rem)] overflow-auto rounded-3xl border-2 bg-card/95 p-4 shadow-2xl backdrop-blur md:left-6 md:right-auto md:w-[360px]">
+    <div className="fixed inset-0 z-[8500] flex items-end bg-black/20 p-3 backdrop-blur-[1px] md:items-start md:justify-start md:p-6">
+      <Card className="max-h-[52dvh] w-full overflow-auto rounded-3xl border-2 bg-card/98 p-4 shadow-2xl md:mt-16 md:w-[380px]">
       <div className="flex items-start justify-between gap-3">
         <div>
           <Badge className="mb-2 bg-accent text-white hover:bg-accent">HospMap</Badge>
@@ -207,7 +225,8 @@ function OnboardingPanel({ onClose }: { onClose: () => void }) {
       <Button className="mt-4 w-full rounded-2xl bg-primary hover:bg-primary/90" onClick={onClose}>
         Começar pelo mapa
       </Button>
-    </Card>
+      </Card>
+    </div>
   );
 }
 
@@ -319,8 +338,8 @@ function ChatPanel({
   const canSend = message.trim().length > 0 || attachments.length > 0;
 
   return (
-    <Card className="fixed inset-x-0 bottom-0 z-50 mx-auto flex h-[88dvh] max-w-[520px] flex-col rounded-t-[2rem] border-2 bg-card shadow-2xl md:inset-y-6 md:right-6 md:left-auto md:h-auto md:rounded-[2rem]">
-      <div className="flex items-center justify-between border-b p-4">
+    <Card className="fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+5.25rem)] z-[9000] mx-auto flex max-h-[72dvh] max-w-4xl flex-col overflow-hidden rounded-[2rem] border-2 bg-card/98 shadow-2xl backdrop-blur md:inset-x-8 md:bottom-8 md:max-h-[62dvh]">
+      <div className="flex items-center justify-between border-b px-4 py-3">
         <div className="flex items-center gap-3">
           <div className="grid size-11 place-items-center rounded-full bg-[#075E54] text-white">
             <MessageCircle className="size-5" />
@@ -335,7 +354,7 @@ function ChatPanel({
         </Button>
       </div>
 
-      <div className="flex-1 space-y-3 overflow-auto bg-[#eef5f1] p-4 dark:bg-[#071019]">
+      <div className="max-h-[34dvh] space-y-3 overflow-auto bg-[#eef5f1] p-4 dark:bg-[#071019] md:max-h-[28dvh]">
         <Bubble side="left">Olá. Sou a IA de triagem do HospMap. Posso avaliar risco e indicar a unidade responsável.</Bubble>
         {mode === "text" && <Bubble side="right">{message}</Bubble>}
         {mode === "audio" && <Bubble side="right">{hasAudio ? `Áudio gravado com ${recordingSeconds || "alguns"} segundos.` : "Quero relatar meus sintomas por áudio."}</Bubble>}
@@ -392,25 +411,30 @@ function ChatPanel({
       </div>
 
       <div className="border-t p-3">
-        <div className="flex items-center gap-2 rounded-[1.75rem] bg-muted p-2">
-          <input ref={imageInputRef} type="file" accept="image/*" className="hidden" onChange={(event) => handleFile(event, "image")} />
-          <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(event) => handleFile(event, "image")} />
-          {mode === "photo" && <Button size="icon" variant="ghost" className="rounded-full" onClick={() => cameraInputRef.current?.click()}><Camera className="size-5" /></Button>}
-          {mode === "audio" && <Button size="icon" variant="ghost" className="rounded-full" onClick={isRecording ? stopRecording : startRecording}>{isRecording ? <Square className="size-5" /> : <Mic className="size-5" />}</Button>}
-          <input
+        <div className="rounded-[1.5rem] border bg-background p-3 shadow-inner dark:bg-[#151515]">
+          <textarea
             value={message}
             onChange={(event) => setMessage(event.target.value)}
-            className="min-w-0 flex-1 bg-transparent px-2 text-sm outline-none placeholder:text-muted-foreground"
-            placeholder={mode === "audio" ? "Complemento opcional..." : mode === "photo" ? "Descreva a foto..." : "Digite seus sintomas..."}
+            className="min-h-14 w-full resize-none bg-transparent text-base outline-none placeholder:text-muted-foreground"
+            placeholder={mode === "audio" ? "Complemento opcional..." : mode === "photo" ? "Descreva a foto..." : "Pergunte alguma coisa"}
           />
+          <div className="mt-3 flex items-center gap-2">
+          <input ref={imageInputRef} type="file" accept="image/*" className="hidden" onChange={(event) => handleFile(event, "image")} />
+          <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(event) => handleFile(event, "image")} />
+          <Button size="icon" variant="ghost" className="rounded-full" onClick={() => setMessage((current) => current || "Preciso de atendimento")}>+</Button>
+          {mode === "photo" && <Button size="icon" variant="ghost" className="rounded-full" onClick={() => cameraInputRef.current?.click()}><Camera className="size-5" /></Button>}
+          {mode === "audio" && <Button size="icon" variant="ghost" className="rounded-full" onClick={isRecording ? stopRecording : startRecording}>{isRecording ? <Square className="size-5" /> : <Mic className="size-5" />}</Button>}
+          <span className="rounded-full px-2 text-sm text-muted-foreground">Auto</span>
+          <div className="flex-1" />
           <Button
             size="icon"
-            className="rounded-full bg-[#25D366] hover:bg-[#25D366]/90"
+            className="rounded-full bg-[#0a7f3f] text-white hover:bg-[#0a7f3f]/90"
             disabled={!canSend || isRecording}
             onClick={() => onAnalyze({ text: message, mode, attachments })}
           >
             <Send className="size-4 text-white" />
           </Button>
+          </div>
         </div>
       </div>
     </Card>
@@ -635,8 +659,7 @@ export default function App() {
   useEffect(() => {
     let active = true;
 
-    fetch("/api/health-units?city=Maceio&uf=AL&nearby=true")
-      .then((response) => response.json())
+    fetchHealthUnits()
       .then((data) => {
         if (!active || !Array.isArray(data.units) || data.units.length === 0) return;
         setAllUnits(data.units);
@@ -654,6 +677,20 @@ export default function App() {
       active = false;
     };
   }, []);
+
+  const handleLocationChange = (location: UserLocation) => {
+    setUserLocation(location);
+    fetchHealthUnits(location)
+      .then((data) => {
+        if (!Array.isArray(data.units) || data.units.length === 0) return;
+        setAllUnits(data.units);
+      })
+      .catch(() => {
+        toast.error("Não foi possível atualizar unidades pela localização", {
+          description: "Mantivemos unidades públicas próximas cadastradas.",
+        });
+      });
+  };
 
   const handleStartTriage = (mode: TriageMode) => {
     setTriageMode(mode);
@@ -725,7 +762,12 @@ export default function App() {
             units={allUnits}
             selectedUnitId={selectedUnit?.id}
             showRouteToId={routeUnit?.id}
-            onLocationChange={setUserLocation}
+            onLocationChange={handleLocationChange}
+            onLocationError={() => {
+              toast.error("Localização indisponível", {
+                description: "Selecione uma unidade no mapa ou libere a permissão do navegador.",
+              });
+            }}
             onSelectUnit={(unit) => {
               setSelectedUnit(unit);
               setPanel(null);
