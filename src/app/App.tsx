@@ -14,6 +14,7 @@ import {
   Send,
   ShieldAlert,
   Signal,
+  SignalHigh,
   Sparkles,
   Square,
   Syringe,
@@ -32,7 +33,7 @@ import { Toaster } from "./components/ui/sonner";
 import { toast } from "sonner";
 
 type Panel = "onboarding" | "chat" | "analysis" | "recommendation" | "alerts" | "offline" | "route" | null;
-type TriageMode = "text" | "audio" | "photo" | "quick" | "translate";
+type TriageMode = "auto" | "text" | "audio" | "photo" | "quick" | "translate";
 
 interface TriageAttachment {
   kind: "image" | "audio";
@@ -59,6 +60,11 @@ interface TriageResult {
   unitPhone?: string;
   routeInstruction?: string;
   confidence: number;
+}
+
+interface GptHealth {
+  status: "checking" | "online" | "offline" | "missing-key";
+  message: string;
 }
 
 const fallbackTriage: TriageResult = {
@@ -242,17 +248,17 @@ interface ChatMessage {
 }
 
 function ChatPanel({
-  mode,
   onClose,
   onAnalyze,
   messages,
   setMessages,
+  gptHealth,
 }: {
-  mode: TriageMode;
   onClose: () => void;
   onAnalyze: (payload: TriagePayload) => void;
   messages: ChatMessage[];
   setMessages: (messages: ChatMessage[] | ((prev: ChatMessage[]) => ChatMessage[])) => void;
+  gptHealth: GptHealth;
 }) {
   const imageInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
@@ -263,7 +269,9 @@ function ChatPanel({
   const [isRecording, setIsRecording] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [cameraAvailable, setCameraAvailable] = useState(false);
+  const mode = "auto" as TriageMode;
   const helper = {
+    auto: "Texto, audio, camera e galeria no mesmo chat",
     text: "Descreva seus sintomas",
     audio: "Grave um relato",
     photo: "Tire uma foto ou envie da galeria",
@@ -351,6 +359,12 @@ function ChatPanel({
   const hasImage = attachments.some((item) => item.kind === "image");
   const photoAttachment = attachments.find((item) => item.kind === "image");
   const canSend = message.trim().length > 0 || attachments.length > 0;
+  const gptStatusClass = {
+    checking: "bg-amber-500",
+    online: "bg-emerald-500",
+    offline: "bg-red-500",
+    "missing-key": "bg-slate-400",
+  }[gptHealth.status];
 
   return (
     <Card className="fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+5.25rem)] z-[9000] mx-auto flex max-h-[72dvh] max-w-4xl flex-col overflow-hidden rounded-[2rem] border-2 bg-card/98 shadow-2xl backdrop-blur md:inset-x-8 md:bottom-8 md:max-h-[62dvh]">
@@ -361,7 +375,16 @@ function ChatPanel({
           </div>
           <div>
             <h2 className="text-base">Triagem SUS IA</h2>
-            <p className="text-xs text-muted-foreground">online • {helper}</p>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+              <span className="inline-flex items-center gap-1.5 rounded-full border bg-background px-2 py-0.5">
+                <span className={`size-2 rounded-full ${gptStatusClass}`} />
+                GPT {gptHealth.message}
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full border bg-background px-2 py-0.5">
+                <SignalHigh className="size-3.5" />
+                Auto
+              </span>
+            </div>
           </div>
         </div>
         <Button size="icon" variant="ghost" className="rounded-full" onClick={onClose}>
@@ -375,6 +398,54 @@ function ChatPanel({
             {msg.text}
           </Bubble>
         ))}
+        <div className="space-y-3 rounded-3xl border bg-background p-4 shadow-sm">
+          <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+            <Button variant={isRecording ? "destructive" : "secondary"} className="rounded-2xl" onClick={isRecording ? stopRecording : startRecording}>
+              {isRecording ? <Square className="mr-2 size-4" /> : <Mic className="mr-2 size-4" />}
+              {isRecording ? `${recordingSeconds}s` : hasAudio ? "Regravar" : "Audio"}
+            </Button>
+            <Button className="rounded-2xl bg-accent hover:bg-accent/90" onClick={() => cameraInputRef.current?.click()}>
+              <Camera className="mr-2 size-4" />
+              Camera
+            </Button>
+            <Button variant="secondary" className="rounded-2xl" onClick={() => imageInputRef.current?.click()}>
+              <ImagePlus className="mr-2 size-4" />
+              Galeria
+            </Button>
+            <Button variant="secondary" className="rounded-2xl" onClick={() => setMessage((current) => current || "Preciso de atendimento")}>
+              <Sparkles className="mr-2 size-4" />
+              Auto
+            </Button>
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            {["PT", "EN", "ES"].map((language) => (
+              <Button key={language} variant="outline" className="rounded-2xl">
+                {language}
+              </Button>
+            ))}
+          </div>
+          <div className="space-y-2">
+            {meningitisQuestions.map((question) => (
+              <button
+                key={question}
+                className="w-full rounded-2xl border bg-background p-3 text-left text-sm shadow-sm"
+                onClick={() => setMessage((current) => `${current}${current ? "\n" : ""}${question} `)}
+              >
+                {question}
+              </button>
+            ))}
+          </div>
+          {photoAttachment && (
+            <div className="rounded-2xl bg-black p-2 dark:bg-white">
+              <img src={photoAttachment.dataUrl} alt="Foto anexada para triagem" className="max-h-48 w-full rounded-2xl object-cover" />
+            </div>
+          )}
+          <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
+            {hasAudio && <Badge variant="secondary"><FileAudio className="mr-1 size-3" />Audio anexado</Badge>}
+            {hasImage && <Badge variant="secondary"><ImagePlus className="mr-1 size-3" />Imagem anexada</Badge>}
+            {!cameraAvailable && <span>Se a camera nao abrir, use a galeria.</span>}
+          </div>
+        </div>
         {(mode === "quick" || mode === "translate") && (
           <div className="space-y-2">
             {mode === "translate" && (
@@ -439,9 +510,10 @@ function ChatPanel({
           <input ref={imageInputRef} type="file" accept="image/*" className="hidden" onChange={(event) => handleFile(event, "image")} />
           <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(event) => handleFile(event, "image")} />
           <Button size="icon" variant="ghost" className="rounded-full" onClick={() => setMessage((current) => current || "Preciso de atendimento")}>+</Button>
-          {mode === "photo" && <Button size="icon" variant="ghost" className="rounded-full" onClick={() => cameraInputRef.current?.click()}><Camera className="size-5" /></Button>}
-          {mode === "audio" && <Button size="icon" variant="ghost" className="rounded-full" onClick={isRecording ? stopRecording : startRecording}>{isRecording ? <Square className="size-5" /> : <Mic className="size-5" />}</Button>}
-          <span className="rounded-full px-2 text-sm text-muted-foreground">Auto</span>
+          <Button size="icon" variant="ghost" className="rounded-full" onClick={() => cameraInputRef.current?.click()}><Camera className="size-5" /></Button>
+          <Button size="icon" variant="ghost" className="rounded-full" onClick={() => imageInputRef.current?.click()}><ImagePlus className="size-5" /></Button>
+          <Button size="icon" variant="ghost" className="rounded-full" onClick={isRecording ? stopRecording : startRecording}>{isRecording ? <Square className="size-5" /> : <Mic className="size-5" />}</Button>
+          <span className="rounded-full border px-2 text-sm text-muted-foreground">Auto</span>
           <div className="flex-1" />
           <Button
             size="icon"
@@ -451,8 +523,12 @@ function ChatPanel({
               if (message.trim()) {
                 setMessages((prev) => [...prev, { id: `user-${Date.now()}`, side: "right", text: message }]);
               }
+              if (attachments.length > 0) {
+                const attachmentText = attachments.map((item) => (item.kind === "audio" ? "Audio gravado" : "Imagem enviada")).join(" + ");
+                setMessages((prev) => [...prev, { id: `attachment-${Date.now()}`, side: "right", text: attachmentText }]);
+              }
               toast("Analisando...", { icon: "⏳" });
-              onAnalyze({ text: message, mode, attachments });
+              onAnalyze({ text: message, mode: "auto", attachments });
               setMessage("");
               setAttachments([]);
             }}
@@ -676,6 +752,7 @@ export default function App() {
   const [userLocation, setUserLocation] = useState<UserLocation | null>(null);
   const [triageResult, setTriageResult] = useState<TriageResult | null>(null);
   const [triageLoading, setTriageLoading] = useState(false);
+  const [gptHealth, setGptHealth] = useState<GptHealth>({ status: "checking", message: "verificando" });
   const [unreadAlerts, setUnreadAlerts] = useState(alertItems.length);
   const [recommendedUnitId, setRecommendedUnitId] = useState("hge");
   const [allUnits, setAllUnits] = useState<HealthUnit[]>(healthUnits);
@@ -684,6 +761,28 @@ export default function App() {
   ]);
   const recommendedUnit = useMemo(() => allUnits.find((unit) => unit.id === recommendedUnitId) ?? allUnits[0] ?? healthUnits[0], [allUnits, recommendedUnitId]);
   const routeUnit = panel === "route" ? recommendedUnit : null;
+
+  useEffect(() => {
+    let active = true;
+
+    fetch("/api/gpt-health")
+      .then((response) => response.json())
+      .then((data) => {
+        if (!active) return;
+        const status = data.configured === false ? "missing-key" : data.ok ? "online" : "offline";
+        setGptHealth({
+          status,
+          message: data.configured === false ? "sem chave" : data.ok ? "online" : "offline",
+        });
+      })
+      .catch(() => {
+        if (active) setGptHealth({ status: "offline", message: "offline" });
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -721,8 +820,8 @@ export default function App() {
       });
   };
 
-  const handleStartTriage = (mode: TriageMode) => {
-    setTriageMode(mode);
+  const handleStartTriage = (_mode: TriageMode = "auto") => {
+    setTriageMode("auto");
     setSelectedUnit(null);
     setPanel("chat");
     toast.success("Triagem iniciada", {
@@ -814,7 +913,15 @@ export default function App() {
           {panel === "onboarding" && <OnboardingPanel onClose={() => setPanel(null)} />}
           {panel === "alerts" && <AlertsPanel onClose={() => setPanel(null)} onOpenChat={() => handleStartTriage("quick")} />}
           {panel === "offline" && <OfflinePanel onClose={() => setPanel(null)} />}
-          {panel === "chat" && <ChatPanel mode={triageMode} onClose={() => setPanel(null)} onAnalyze={handleAnalyze} />}
+          {panel === "chat" && (
+            <ChatPanel
+              onClose={() => setPanel(null)}
+              onAnalyze={handleAnalyze}
+              messages={chatMessages}
+              setMessages={setChatMessages}
+              gptHealth={gptHealth}
+            />
+          )}
           {panel === "analysis" && <AnalysisPanel loading={triageLoading} result={triageResult} onDone={() => setPanel("recommendation")} />}
           {panel === "recommendation" && <RecommendationPanel unit={recommendedUnit} result={triageResult} onClose={() => setPanel(null)} onRoute={() => setPanel("route")} />}
           {panel === "route" && <RoutePanel unit={recommendedUnit} onClose={() => setPanel(null)} />}
