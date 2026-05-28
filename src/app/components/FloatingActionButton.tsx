@@ -47,7 +47,7 @@ export function FloatingActionButton({ onStartTriage, chatOpen = false, onFocusC
   ];
 
   return (
-    <div className="fixed bottom-5 right-5 z-50 sm:bottom-6 sm:right-6">
+    <div className="fixed bottom-[calc(env(safe-area-inset-bottom)+1.25rem)] right-4 z-[9999] sm:bottom-6 sm:right-6">
       <AnimatePresence>
         {isOpen && (
           <motion.div
@@ -93,7 +93,7 @@ export function FloatingActionButton({ onStartTriage, chatOpen = false, onFocusC
           }
           setIsOpen(!isOpen);
         }}
-        className={`h-14 rounded-full px-4 shadow-2xl shadow-accent/30 transition-all duration-300 dark:shadow-[0_0_26px_rgba(91,77,255,0.36)] ${
+        className={`h-14 rounded-full px-4 text-white shadow-2xl shadow-accent/30 transition-all duration-300 dark:shadow-[0_0_26px_rgba(91,77,255,0.36)] ${
           isOpen ? "bg-destructive hover:bg-destructive/90" : chatOpen ? "bg-[#075E54] hover:bg-[#075E54]/90" : "bg-accent hover:bg-accent/90"
         }`}
       >

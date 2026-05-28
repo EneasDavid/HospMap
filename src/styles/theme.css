@@ -13,7 +13,7 @@
   --secondary: #1a4d7a;
   --secondary-foreground: #ffffff;
   --muted: #e8ecf4;
-  --muted-foreground: #475569;
+  --muted-foreground: #111827;
   --accent: #5B4DFF;
   --accent-foreground: #ffffff;
   --destructive: #dc2626;
@@ -136,6 +136,15 @@
     touch-action: manipulation;
   }
 
+  :root body,
+  :root .bg-card,
+  :root .bg-background,
+  :root .text-foreground,
+  :root .text-muted-foreground,
+  :root [class*="text-muted-foreground"] {
+    color: #000000;
+  }
+
   #root {
     min-height: 100dvh;
   }
@@ -156,7 +165,8 @@
   }
 
   .dark .hospmap-map-tiles {
-    filter: invert(1) hue-rotate(180deg) saturate(0.45) brightness(0.58) contrast(1.22);
+    filter: invert(0.92) hue-rotate(175deg) saturate(0.72) brightness(0.72) contrast(1.05);
+    opacity: 0.86;
   }
 
   .dark .leaflet-pane.leaflet-tile-pane::after {
@@ -165,8 +175,8 @@
     z-index: 500;
     pointer-events: none;
     background:
-      linear-gradient(180deg, rgba(7, 11, 20, 0.32), rgba(7, 11, 20, 0.18) 45%, rgba(7, 11, 20, 0.48)),
-      radial-gradient(circle at 70% 20%, rgba(91, 77, 255, 0.16), transparent 34%);
+      linear-gradient(180deg, rgba(7, 11, 20, 0.18), rgba(7, 11, 20, 0.1) 46%, rgba(7, 11, 20, 0.32)),
+      radial-gradient(circle at 72% 18%, rgba(91, 77, 255, 0.1), transparent 32%);
     content: "";
   }
 

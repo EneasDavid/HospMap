@@ -117,46 +117,6 @@ const alertItems = [
   },
 ];
 
-function NotificationDock({ onOpenAlerts }: { onOpenAlerts: () => void }) {
-  return (
-    <div className="pointer-events-none absolute left-3 right-3 top-3 z-[800] md:left-6 md:right-auto md:w-[410px]">
-      <div className="pointer-events-auto space-y-2">
-        <button
-          className="w-full rounded-3xl border border-red-500/25 bg-card/95 p-3 text-left shadow-2xl backdrop-blur transition-transform hover:scale-[1.01]"
-          onClick={onOpenAlerts}
-        >
-          <div className="flex items-start gap-3">
-            <div className="grid size-10 shrink-0 place-items-center rounded-full bg-red-500/15 text-red-600">
-              <ShieldAlert className="size-5" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <p className="truncate font-medium">Alerta epidemiológico</p>
-                <Badge variant="destructive" className="rounded-full">alto</Badge>
-              </div>
-              <p className="mt-0.5 text-sm text-muted-foreground">Risco de meningite em Jacintinho, Farol e entorno.</p>
-            </div>
-          </div>
-        </button>
-        <button
-          className="hidden w-full rounded-3xl border border-[#003B8E]/15 bg-card/95 p-3 text-left shadow-xl backdrop-blur md:block"
-          onClick={onOpenAlerts}
-        >
-          <div className="flex items-start gap-3">
-            <div className="grid size-10 shrink-0 place-items-center rounded-full bg-[#003B8E]/10 text-[#003B8E] dark:text-blue-200">
-              <Syringe className="size-5" />
-            </div>
-            <div>
-              <p className="font-medium">Vacinação disponível</p>
-              <p className="mt-0.5 text-sm text-muted-foreground">Doses de meningocócica C em UBS selecionadas.</p>
-            </div>
-          </div>
-        </button>
-      </div>
-    </div>
-  );
-}
-
 function UnitBottomSheet({
   unit,
   onClose,
@@ -771,10 +731,6 @@ export default function App() {
               setPanel(null);
             }}
           />
-
-          {panel === null && !selectedUnit && (
-            <NotificationDock onOpenAlerts={() => setPanel("alerts")} />
-          )}
 
           {panel === null && !selectedUnit && (
             <div className="pointer-events-none absolute left-3 right-20 top-16 z-30 flex gap-2 overflow-x-auto pb-2 md:left-auto md:right-5 md:top-20 md:w-[420px]">
