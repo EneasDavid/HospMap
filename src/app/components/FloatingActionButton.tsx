@@ -1,4 +1,4 @@
-import { Languages, MessageCircle, Mic, Plus, Zap } from "lucide-react";
+import { Languages, MessageCircle, MessageSquare, Mic, Plus, Zap } from "lucide-react";
 import { Button } from "./ui/button";
 import { useState } from "react";
 import { Card } from "./ui/card";

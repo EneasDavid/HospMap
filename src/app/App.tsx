@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { ChangeEvent, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
@@ -20,7 +20,7 @@ import {
 import { ThemeProvider } from "./components/ThemeProvider";
 import { FloatingActionButton } from "./components/FloatingActionButton";
 import { Header } from "./components/Header";
-import { HealthUnit, healthUnits, MapView } from "./components/MapView";
+import { HealthUnit, healthUnits, MapView, UserLocation } from "./components/MapView";
 import { Badge } from "./components/ui/badge";
 import { Button } from "./components/ui/button";
 import { Card } from "./components/ui/card";
@@ -30,6 +30,56 @@ import { toast } from "sonner";
 
 type Panel = "onboarding" | "chat" | "analysis" | "recommendation" | "alerts" | "offline" | "route" | null;
 type TriageMode = "text" | "audio" | "quick" | "translate";
+
+interface TriageAttachment {
+  kind: "image" | "audio";
+  name: string;
+  mimeType: string;
+  dataUrl: string;
+}
+
+interface TriagePayload {
+  text: string;
+  mode: TriageMode;
+  attachments: TriageAttachment[];
+}
+
+interface TriageResult {
+  summary: string;
+  possibleProblem: string;
+  riskLevel: "baixo" | "moderado" | "alto" | "emergencia";
+  redFlags: string[];
+  recommendedAction: string;
+  recommendedUnitId: string;
+  shouldCallSamu: boolean;
+  confidence: number;
+}
+
+const fallbackTriage: TriageResult = {
+  summary: "Sintomas com potencial gravidade em área de risco epidemiológico.",
+  possibleProblem: "Suspeita de síndrome infecciosa com sinais de alerta para meningite.",
+  riskLevel: "alto",
+  redFlags: ["Febre alta", "Rigidez na nuca", "Dor de cabeça forte", "Área com alerta ativo"],
+  recommendedAction: "Procure atendimento de urgência imediatamente. Se houver piora rápida, confusão mental, manchas roxas ou desmaio, acione o SAMU 192.",
+  recommendedUnitId: "hge",
+  shouldCallSamu: true,
+  confidence: 0.78,
+};
+
+const fileToAttachment = (file: File, kind: TriageAttachment["kind"]) =>
+  new Promise<TriageAttachment>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      resolve({
+        kind,
+        name: file.name,
+        mimeType: file.type || (kind === "audio" ? "audio/webm" : "image/jpeg"),
+        dataUrl: String(reader.result),
+      });
+    };
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
 
 const meningitisQuestions = [
   "Febre alta começou há menos de 24h?",
@@ -159,14 +209,27 @@ function ChatPanel({
 }: {
   mode: TriageMode;
   onClose: () => void;
-  onAnalyze: () => void;
+  onAnalyze: (payload: TriagePayload) => void;
 }) {
+  const imageInputRef = useRef<HTMLInputElement | null>(null);
+  const audioInputRef = useRef<HTMLInputElement | null>(null);
+  const [message, setMessage] = useState("Febre alta, dor de cabeça forte e rigidez na nuca. Moro no Jacintinho e recebi alerta de meningite.");
+  const [attachments, setAttachments] = useState<TriageAttachment[]>([]);
   const helper = {
     text: "Descreva seus sintomas",
     audio: "Grave um relato",
     quick: "Responda perguntas rápidas",
     translate: "Escolha idioma e descreva sintomas",
   }[mode];
+
+  const handleFile = async (event: ChangeEvent<HTMLInputElement>, kind: TriageAttachment["kind"]) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    const attachment = await fileToAttachment(file, kind);
+    setAttachments((current) => [...current.filter((item) => item.kind !== kind), attachment]);
+    event.target.value = "";
+  };
 
   return (
     <Card className="fixed inset-x-0 bottom-0 z-50 mx-auto flex h-[82dvh] max-w-[520px] flex-col rounded-t-[2rem] border-2 bg-card shadow-2xl md:inset-y-6 md:right-6 md:left-auto md:h-auto md:rounded-[2rem]">
@@ -187,7 +250,7 @@ function ChatPanel({
 
       <div className="flex-1 space-y-3 overflow-auto bg-[#eef5f1] p-4 dark:bg-[#071019]">
         <Bubble side="left">Olá. Sou a IA de triagem integrada ao Meu SUS Digital. Posso avaliar risco e indicar a unidade responsável.</Bubble>
-        <Bubble side="right">Febre alta, dor de cabeça forte e rigidez na nuca. Moro no Jacintinho e recebi alerta de meningite.</Bubble>
+        <Bubble side="right">{message}</Bubble>
         <Bubble side="left">Entendi. Esses sinais podem indicar gravidade. Vou fazer uma anamnese rápida e priorizar emergência se necessário.</Bubble>
         <div className="space-y-2">
           {meningitisQuestions.map((question) => (
@@ -197,17 +260,34 @@ function ChatPanel({
           ))}
         </div>
         <div className="grid grid-cols-2 gap-2">
-          <Button variant="secondary" className="min-w-0 rounded-2xl text-sm"><FileAudio className="mr-2 size-4" />Áudio</Button>
-          <Button variant="secondary" className="min-w-0 rounded-2xl text-sm"><Camera className="mr-2 size-4" />Foto</Button>
+          <Button variant="secondary" className="min-w-0 rounded-2xl text-sm" onClick={() => audioInputRef.current?.click()}>
+            <FileAudio className="mr-2 size-4" />
+            {attachments.some((item) => item.kind === "audio") ? "Áudio anexado" : "Áudio"}
+          </Button>
+          <Button variant="secondary" className="min-w-0 rounded-2xl text-sm" onClick={() => imageInputRef.current?.click()}>
+            <Camera className="mr-2 size-4" />
+            {attachments.some((item) => item.kind === "image") ? "Foto anexada" : "Foto"}
+          </Button>
         </div>
       </div>
 
       <div className="border-t p-3">
         <div className="flex items-center gap-2 rounded-full bg-muted p-2">
-          <Button size="icon" variant="ghost" className="rounded-full"><Camera className="size-5" /></Button>
-          <Button size="icon" variant="ghost" className="rounded-full"><Mic className="size-5" /></Button>
-          <div className="min-w-0 flex-1 truncate px-2 text-sm text-muted-foreground">Mensagem, áudio ou foto...</div>
-          <Button size="icon" className="rounded-full bg-[#25D366] hover:bg-[#25D366]/90" onClick={onAnalyze}>
+          <input ref={imageInputRef} type="file" accept="image/*" className="hidden" onChange={(event) => handleFile(event, "image")} />
+          <input ref={audioInputRef} type="file" accept="audio/*" className="hidden" onChange={(event) => handleFile(event, "audio")} />
+          <Button size="icon" variant="ghost" className="rounded-full" onClick={() => imageInputRef.current?.click()}><Camera className="size-5" /></Button>
+          <Button size="icon" variant="ghost" className="rounded-full" onClick={() => audioInputRef.current?.click()}><Mic className="size-5" /></Button>
+          <input
+            value={message}
+            onChange={(event) => setMessage(event.target.value)}
+            className="min-w-0 flex-1 bg-transparent px-2 text-sm outline-none placeholder:text-muted-foreground"
+            placeholder="Mensagem, áudio ou foto..."
+          />
+          <Button
+            size="icon"
+            className="rounded-full bg-[#25D366] hover:bg-[#25D366]/90"
+            onClick={() => onAnalyze({ text: message, mode, attachments })}
+          >
             <Send className="size-4 text-white" />
           </Button>
         </div>
@@ -226,22 +306,24 @@ function Bubble({ side, children }: { side: "left" | "right"; children: string }
   );
 }
 
-function AnalysisPanel({ onDone }: { onDone: () => void }) {
+function AnalysisPanel({ loading, result, onDone }: { loading: boolean; result: TriageResult | null; onDone: () => void }) {
   return (
     <Card className="fixed left-1/2 top-1/2 z-50 w-[min(92vw,420px)] -translate-x-1/2 -translate-y-1/2 rounded-[2rem] border-2 bg-card/95 p-6 text-center shadow-2xl backdrop-blur">
       <div className="mx-auto grid size-20 place-items-center rounded-full bg-accent/10 shadow-[0_0_40px_rgba(91,77,255,0.28)]">
         <Sparkles className="size-9 animate-pulse text-accent" />
       </div>
-      <h2 className="mt-4 text-xl">Análise inteligente em andamento</h2>
-      <p className="mt-1 text-sm text-muted-foreground">Cruzando sintomas, área de risco de meningite, lotação das unidades e capacidade operacional.</p>
+      <h2 className="mt-4 text-xl">{loading ? "Análise inteligente em andamento" : "Análise inteligente concluída"}</h2>
+      <p className="mt-1 text-sm text-muted-foreground">
+        {result?.summary ?? "Cruzando sintomas, imagem, áudio, área de risco, lotação das unidades e capacidade operacional."}
+      </p>
       <div className="mt-5 space-y-3 text-left text-sm">
-        <Step done text="Sintomas graves identificados" />
-        <Step done text="Risco epidemiológico regional ativo" />
-        <Step text="Selecionando unidade responsável" />
+        <Step done text="Texto, áudio e imagem normalizados pela API" />
+        <Step done text="Risco epidemiológico regional verificado" />
+        <Step done={!loading} text={result ? `Hipótese de triagem: ${result.possibleProblem}` : "Selecionando unidade responsável"} />
       </div>
-      <Progress value={78} className="mt-5 h-2" />
-      <Button className="mt-5 w-full rounded-2xl bg-accent hover:bg-accent/90" onClick={onDone}>
-        Ver recomendação
+      <Progress value={loading ? 78 : 100} className="mt-5 h-2" />
+      <Button className="mt-5 w-full rounded-2xl bg-accent hover:bg-accent/90" onClick={onDone} disabled={loading}>
+        {loading ? "Aguardando IA..." : "Ver recomendação"}
       </Button>
     </Card>
   );
@@ -256,16 +338,37 @@ function Step({ text, done = false }: { text: string; done?: boolean }) {
   );
 }
 
-function RecommendationPanel({ unit, onRoute, onClose }: { unit: HealthUnit; onRoute: () => void; onClose: () => void }) {
+function RecommendationPanel({
+  unit,
+  result,
+  onRoute,
+  onClose,
+}: {
+  unit: HealthUnit;
+  result: TriageResult | null;
+  onRoute: () => void;
+  onClose: () => void;
+}) {
+  const triage = result ?? fallbackTriage;
+
   return (
     <Card className="fixed inset-x-3 bottom-24 z-40 max-h-[calc(100dvh-7.5rem)] overflow-auto rounded-3xl border-2 bg-card/95 p-4 shadow-2xl backdrop-blur md:left-6 md:right-auto md:w-[390px]">
       <div className="flex items-start justify-between">
-        <Badge className="bg-red-600 text-white hover:bg-red-600">Risco alto</Badge>
+        <Badge className="bg-red-600 text-white hover:bg-red-600">Risco {triage.riskLevel}</Badge>
         <Button size="icon" variant="ghost" className="rounded-full" onClick={onClose}><X className="size-5" /></Button>
       </div>
       <h2 className="mt-3 text-xl leading-tight">Recomendação automática</h2>
-      <p className="mt-1 text-sm text-muted-foreground">Pelos sintomas compatíveis com alerta de meningite, a IA recomenda atendimento de urgência com suporte hospitalar.</p>
+      <p className="mt-1 text-sm text-muted-foreground">{triage.recommendedAction}</p>
       <div className="mt-4 rounded-3xl border bg-background p-4">
+        <p className="text-sm text-muted-foreground">Hipótese de triagem</p>
+        <h3 className="text-base">{triage.possibleProblem}</h3>
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {triage.redFlags.map((flag) => (
+            <Badge key={flag} variant="secondary" className="text-xs">{flag}</Badge>
+          ))}
+        </div>
+      </div>
+      <div className="mt-3 rounded-3xl border bg-background p-4">
         <p className="text-sm text-muted-foreground">Unidade indicada</p>
         <h3 className="text-lg">{unit.name}</h3>
         <p className="text-sm text-muted-foreground">{unit.specialties.join(" • ")}</p>
@@ -277,7 +380,7 @@ function RecommendationPanel({ unit, onRoute, onClose }: { unit: HealthUnit; onR
       </div>
       <div className="mt-3 rounded-3xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-700 dark:text-red-200">
         <AlertTriangle className="mr-2 inline size-4" />
-        Em caso de desmaio, confusão mental, manchas roxas, falta de ar ou piora rápida, ligue para o SAMU 192.
+        {triage.shouldCallSamu ? "Em caso de desmaio, confusão mental, manchas roxas, falta de ar ou piora rápida, ligue para o SAMU 192." : "Procure a unidade indicada e acompanhe sinais de piora."}
       </div>
       <div className="mt-4 grid grid-cols-2 gap-2">
         <Button variant="destructive" className="rounded-2xl"><Phone className="mr-2 size-4" />SAMU 192</Button>
@@ -370,7 +473,11 @@ export default function App() {
   const [panel, setPanel] = useState<Panel>("onboarding");
   const [triageMode, setTriageMode] = useState<TriageMode>("text");
   const [selectedUnit, setSelectedUnit] = useState<HealthUnit | null>(null);
-  const recommendedUnit = useMemo(() => healthUnits.find((unit) => unit.id === "hge") ?? healthUnits[0], []);
+  const [userLocation, setUserLocation] = useState<UserLocation | null>(null);
+  const [triageResult, setTriageResult] = useState<TriageResult | null>(null);
+  const [triageLoading, setTriageLoading] = useState(false);
+  const [recommendedUnitId, setRecommendedUnitId] = useState("hge");
+  const recommendedUnit = useMemo(() => healthUnits.find((unit) => unit.id === recommendedUnitId) ?? healthUnits[0], [recommendedUnitId]);
   const routeUnit = panel === "route" ? recommendedUnit : null;
 
   const handleStartTriage = (mode: TriageMode) => {
@@ -382,6 +489,52 @@ export default function App() {
     });
   };
 
+  const handleAnalyze = async (payload: TriagePayload) => {
+    setPanel("analysis");
+    setTriageLoading(true);
+    setTriageResult(null);
+
+    try {
+      const response = await fetch("/api/triage", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...payload,
+          location: userLocation,
+          units: healthUnits.map(({ id, name, type, status, waitTime, capacity, currentOccupancy, specialties, vaccines, medicines, address, routeTime }) => ({
+            id,
+            name,
+            type,
+            status,
+            waitTime,
+            capacity,
+            currentOccupancy,
+            specialties,
+            vaccines,
+            medicines,
+            address,
+            routeTime,
+          })),
+        }),
+      });
+
+      if (!response.ok) throw new Error("Falha na triagem por IA");
+
+      const data = await response.json();
+      const nextResult = { ...fallbackTriage, ...data } as TriageResult;
+      setTriageResult(nextResult);
+      setRecommendedUnitId(nextResult.recommendedUnitId || "hge");
+    } catch {
+      setTriageResult(fallbackTriage);
+      setRecommendedUnitId(fallbackTriage.recommendedUnitId);
+      toast.error("Usando recomendação local de segurança", {
+        description: "A API de IA não respondeu. Mantivemos o fluxo de urgência.",
+      });
+    } finally {
+      setTriageLoading(false);
+    }
+  };
+
   return (
     <ThemeProvider>
       <div className="size-full min-h-dvh overflow-hidden bg-background text-foreground">
@@ -390,6 +543,7 @@ export default function App() {
           <MapView
             selectedUnitId={selectedUnit?.id}
             showRouteToId={routeUnit?.id}
+            onLocationChange={setUserLocation}
             onSelectUnit={(unit) => {
               setSelectedUnit(unit);
               setPanel(null);
@@ -417,9 +571,9 @@ export default function App() {
           {panel === "onboarding" && <OnboardingPanel onClose={() => setPanel(null)} />}
           {panel === "alerts" && <AlertsPanel onClose={() => setPanel(null)} onOpenChat={() => handleStartTriage("quick")} />}
           {panel === "offline" && <OfflinePanel onClose={() => setPanel(null)} />}
-          {panel === "chat" && <ChatPanel mode={triageMode} onClose={() => setPanel(null)} onAnalyze={() => setPanel("analysis")} />}
-          {panel === "analysis" && <AnalysisPanel onDone={() => setPanel("recommendation")} />}
-          {panel === "recommendation" && <RecommendationPanel unit={recommendedUnit} onClose={() => setPanel(null)} onRoute={() => setPanel("route")} />}
+          {panel === "chat" && <ChatPanel mode={triageMode} onClose={() => setPanel(null)} onAnalyze={handleAnalyze} />}
+          {panel === "analysis" && <AnalysisPanel loading={triageLoading} result={triageResult} onDone={() => setPanel("recommendation")} />}
+          {panel === "recommendation" && <RecommendationPanel unit={recommendedUnit} result={triageResult} onClose={() => setPanel(null)} onRoute={() => setPanel("route")} />}
           {panel === "route" && <RoutePanel unit={recommendedUnit} onClose={() => setPanel(null)} />}
           {selectedUnit && panel === null && (
             <UnitBottomSheet unit={selectedUnit} onClose={() => setSelectedUnit(null)} onRoute={() => setPanel("route")} />

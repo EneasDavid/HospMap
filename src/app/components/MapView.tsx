@@ -1,7 +1,9 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import L from "leaflet";
+import "leaflet/dist/leaflet.css";
 import {
   AlertTriangle,
   Building2,
-  Clock,
   Cross,
   LocateFixed,
   MapPin,
@@ -9,11 +11,10 @@ import {
   Pill,
   ShieldAlert,
   Syringe,
-  Users,
 } from "lucide-react";
 import { Badge } from "./ui/badge";
-import { Card } from "./ui/card";
 import { Button } from "./ui/button";
+import { Card } from "./ui/card";
 
 export interface HealthUnit {
   id: string;
@@ -30,6 +31,12 @@ export interface HealthUnit {
   medicines: string[];
   address: string;
   routeTime: string;
+}
+
+export interface UserLocation {
+  lat: number;
+  lng: number;
+  accuracy?: number;
 }
 
 export const healthUnits: HealthUnit[] = [
@@ -147,34 +154,13 @@ export const healthUnits: HealthUnit[] = [
   },
 ];
 
-const bounds = {
-  north: -9.555,
-  south: -9.705,
-  west: -35.785,
-  east: -35.685,
-};
-
-const tiles = [
-  [1640, 2157],
-  [1641, 2157],
-  [1642, 2157],
-  [1640, 2158],
-  [1641, 2158],
-  [1642, 2158],
-  [1640, 2159],
-  [1641, 2159],
-  [1642, 2159],
-];
-
-const getPosition = (lat: number, lng: number) => ({
-  left: `${((lng - bounds.west) / (bounds.east - bounds.west)) * 100}%`,
-  top: `${((bounds.north - lat) / (bounds.north - bounds.south)) * 100}%`,
-});
+const maceioCenter: L.LatLngExpression = [-9.6498, -35.7089];
+const cookieName = "maphosp_location";
 
 const getStatusColor = (status: HealthUnit["status"]) => {
-  if (status === "normal") return "bg-[#22c55e] shadow-[0_0_14px_rgba(34,197,94,0.55)]";
-  if (status === "alta-demanda") return "bg-[#eab308] shadow-[0_0_14px_rgba(234,179,8,0.55)]";
-  return "bg-[#ef4444] shadow-[0_0_16px_rgba(239,68,68,0.65)]";
+  if (status === "normal") return "#22c55e";
+  if (status === "alta-demanda") return "#eab308";
+  return "#ef4444";
 };
 
 const getStatusLabel = (status: HealthUnit["status"]) => {
@@ -183,131 +169,290 @@ const getStatusLabel = (status: HealthUnit["status"]) => {
   return "Lotado";
 };
 
+const unitIcon = (unit: HealthUnit, selected: boolean) =>
+  L.divIcon({
+    className: "",
+    html: `<div class="map-unit-marker ${selected ? "is-selected" : ""}" style="--marker:${getStatusColor(unit.status)}"><span>${unit.type === "Farmácia" ? "Rx" : unit.type === "UBS" ? "+" : "H"}</span></div>`,
+    iconSize: [42, 42],
+    iconAnchor: [21, 21],
+  });
+
+const userIcon = L.divIcon({
+  className: "",
+  html: `<div class="map-user-marker"><span></span></div>`,
+  iconSize: [34, 34],
+  iconAnchor: [17, 17],
+});
+
+const setLocationCookie = (location: UserLocation) => {
+  const approximate = {
+    lat: Number(location.lat.toFixed(4)),
+    lng: Number(location.lng.toFixed(4)),
+    accuracy: location.accuracy ? Math.round(location.accuracy) : undefined,
+    savedAt: Date.now(),
+  };
+  document.cookie = `${cookieName}=${encodeURIComponent(JSON.stringify(approximate))}; Max-Age=21600; Path=/; SameSite=Lax`;
+};
+
+const readLocationCookie = (): UserLocation | null => {
+  const found = document.cookie
+    .split("; ")
+    .find((entry) => entry.startsWith(`${cookieName}=`))
+    ?.split("=")[1];
+
+  if (!found) return null;
+
+  try {
+    const parsed = JSON.parse(decodeURIComponent(found));
+    if (typeof parsed.lat === "number" && typeof parsed.lng === "number") {
+      return { lat: parsed.lat, lng: parsed.lng, accuracy: parsed.accuracy };
+    }
+  } catch {
+    return null;
+  }
+
+  return null;
+};
+
 interface MapViewProps {
   onSelectUnit?: (unit: HealthUnit) => void;
+  onLocationChange?: (location: UserLocation) => void;
   selectedUnitId?: string;
   showRiskArea?: boolean;
   showRouteToId?: string;
 }
 
-export function MapView({ onSelectUnit, selectedUnitId, showRiskArea = true, showRouteToId }: MapViewProps) {
-  const routeTarget = healthUnits.find((unit) => unit.id === showRouteToId);
+export function MapView({
+  onSelectUnit,
+  onLocationChange,
+  selectedUnitId,
+  showRiskArea = true,
+  showRouteToId,
+}: MapViewProps) {
+  const mapEl = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<L.Map | null>(null);
+  const layersRef = useRef<L.LayerGroup | null>(null);
+  const routeRef = useRef<L.Polyline | null>(null);
+  const [userLocation, setUserLocation] = useState<UserLocation | null>(null);
+  const [locationStatus, setLocationStatus] = useState<"idle" | "asking" | "allowed" | "denied">("idle");
+  const [showConsent, setShowConsent] = useState(() => !readLocationCookie());
+
+  const routeTarget = useMemo(() => healthUnits.find((unit) => unit.id === showRouteToId), [showRouteToId]);
+
+  const applyLocation = (location: UserLocation, shouldMove = true) => {
+    setUserLocation(location);
+    setLocationCookie(location);
+    onLocationChange?.(location);
+    if (shouldMove) {
+      mapRef.current?.setView([location.lat, location.lng], 14, { animate: true });
+    }
+  };
+
+  const requestDeviceLocation = () => {
+    if (!navigator.geolocation) {
+      setLocationStatus("denied");
+      return;
+    }
+
+    setLocationStatus("asking");
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const nextLocation = {
+          lat: position.coords.latitude,
+          lng: position.coords.longitude,
+          accuracy: position.coords.accuracy,
+        };
+        setLocationStatus("allowed");
+        setShowConsent(false);
+        applyLocation(nextLocation);
+      },
+      () => setLocationStatus("denied"),
+      {
+        enableHighAccuracy: true,
+        timeout: 10000,
+        maximumAge: 60000,
+      },
+    );
+  };
+
+  useEffect(() => {
+    if (!mapEl.current || mapRef.current) return;
+
+    const map = L.map(mapEl.current, {
+      zoomControl: false,
+      attributionControl: true,
+      preferCanvas: true,
+    }).setView(maceioCenter, 13);
+
+    L.control.zoom({ position: "bottomleft" }).addTo(map);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+    }).addTo(map);
+
+    const layerGroup = L.layerGroup().addTo(map);
+    mapRef.current = map;
+    layersRef.current = layerGroup;
+
+    const saved = readLocationCookie();
+    if (saved) {
+      setUserLocation(saved);
+      onLocationChange?.(saved);
+      map.setView([saved.lat, saved.lng], 14);
+    }
+
+    return () => {
+      map.remove();
+      mapRef.current = null;
+      layersRef.current = null;
+    };
+  }, [onLocationChange]);
+
+  useEffect(() => {
+    const layerGroup = layersRef.current;
+    if (!layerGroup) return;
+
+    layerGroup.clearLayers();
+
+    healthUnits.forEach((unit) => {
+      const marker = L.marker([unit.lat, unit.lng], {
+        icon: unitIcon(unit, unit.id === selectedUnitId || unit.id === showRouteToId),
+        title: unit.name,
+      });
+
+      marker.bindPopup(`
+        <strong>${unit.name}</strong><br />
+        ${unit.type} • ${getStatusLabel(unit.status)}<br />
+        Espera: ${unit.waitTime} min<br />
+        Ocupação: ${unit.currentOccupancy}/${unit.capacity}
+      `);
+      marker.on("click", () => onSelectUnit?.(unit));
+      marker.addTo(layerGroup);
+    });
+
+    if (userLocation) {
+      L.marker([userLocation.lat, userLocation.lng], {
+        icon: userIcon,
+        title: "Sua localização aproximada",
+      }).addTo(layerGroup);
+
+      if (userLocation.accuracy) {
+        L.circle([userLocation.lat, userLocation.lng], {
+          radius: Math.min(userLocation.accuracy, 250),
+          color: "#5B4DFF",
+          fillColor: "#5B4DFF",
+          fillOpacity: 0.08,
+          weight: 1,
+        }).addTo(layerGroup);
+      }
+    }
+
+    if (showRiskArea) {
+      L.circle([-9.652, -35.724], {
+        radius: 1550,
+        color: "#ef4444",
+        fillColor: "#ef4444",
+        fillOpacity: 0.14,
+        weight: 2,
+      }).addTo(layerGroup);
+    }
+  }, [onSelectUnit, selectedUnitId, showRiskArea, showRouteToId, userLocation]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    routeRef.current?.remove();
+    routeRef.current = null;
+
+    if (!routeTarget) return;
+
+    const origin: L.LatLngExpression = userLocation
+      ? [userLocation.lat, userLocation.lng]
+      : [-9.6367, -35.7245];
+    const destination: L.LatLngExpression = [routeTarget.lat, routeTarget.lng];
+
+    routeRef.current = L.polyline([origin, destination], {
+      color: "#5B4DFF",
+      weight: 5,
+      dashArray: "10 8",
+      opacity: 0.86,
+    }).addTo(map);
+
+    map.fitBounds(L.latLngBounds([origin, destination]).pad(0.35), { animate: true });
+  }, [routeTarget, userLocation]);
 
   return (
     <div className="relative size-full overflow-hidden bg-[#dfe9f5] dark:bg-[#070B14]">
-      <div className="absolute inset-0 grid grid-cols-3 grid-rows-3 scale-110">
-        {tiles.map(([x, y]) => (
-          <img
-            key={`${x}-${y}`}
-            src={`https://tile.openstreetmap.org/12/${x}/${y}.png`}
-            alt=""
-            className="size-full object-cover opacity-95 saturate-[1.05] contrast-[1.02] dark:opacity-70 dark:invert dark:hue-rotate-180 dark:saturate-[0.8] dark:brightness-[0.72]"
-            draggable={false}
-          />
-        ))}
-      </div>
-      <div className="absolute inset-0 bg-gradient-to-b from-background/10 via-transparent to-background/35 dark:from-[#070B14]/65 dark:via-[#071123]/20 dark:to-[#070B14]/75" />
+      <div ref={mapEl} className="map-real size-full" aria-label="Mapa real de Maceió com unidades de saúde" />
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-background/5 via-transparent to-background/20 dark:from-[#070B14]/30 dark:to-[#070B14]/55" />
 
-      {showRiskArea && (
-        <div
-          className="absolute rounded-full border-2 border-[#ef4444]/60 bg-[#ef4444]/18 shadow-[0_0_50px_rgba(239,68,68,0.24)] dark:bg-[#ef4444]/16"
-          style={{ ...getPosition(-9.652, -35.724), width: "34%", height: "21%", transform: "translate(-50%, -50%) rotate(-10deg)" }}
-        >
-          <div className="absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center gap-2 rounded-full border border-red-400/40 bg-card/95 px-3 py-2 text-xs shadow-xl backdrop-blur">
-            <ShieldAlert className="size-4 text-red-500" />
-            <span className="font-medium">Área de risco: meningite</span>
-          </div>
-        </div>
-      )}
-
-      {routeTarget && (
-        <svg className="absolute inset-0 z-10 size-full pointer-events-none" viewBox="0 0 100 100" preserveAspectRatio="none">
-          <path
-            d={`M 51 63 C 48 55, 55 48, ${parseFloat(getPosition(routeTarget.lat, routeTarget.lng).left)} ${parseFloat(getPosition(routeTarget.lat, routeTarget.lng).top)}`}
-            fill="none"
-            stroke="#5B4DFF"
-            strokeWidth="1.4"
-            strokeDasharray="3 2"
-            strokeLinecap="round"
-            className="drop-shadow-[0_0_8px_rgba(91,77,255,0.75)]"
-          />
-        </svg>
-      )}
-
-      <div className="absolute left-4 top-4 z-20 flex flex-wrap items-center gap-2">
+      <div className="absolute left-4 top-4 z-[500] flex flex-wrap items-center gap-2">
         <Badge className="gap-2 rounded-full bg-card/95 px-3 py-2 text-foreground shadow-lg backdrop-blur hover:bg-card">
           <MapPin className="size-4 text-[#003B8E] dark:text-[#8ea2ff]" />
           Maceió - AL
         </Badge>
         <Badge variant="outline" className="rounded-full border-[#5B4DFF]/30 bg-card/90 px-3 py-2 shadow-lg backdrop-blur">
-          Tempo real
+          Mapa real
         </Badge>
       </div>
 
       <Button
         size="icon"
-        aria-label="Centralizar mapa em Maceió"
-        className="absolute right-4 top-20 z-30 size-12 rounded-full bg-card/95 text-foreground shadow-xl backdrop-blur hover:bg-card"
+        aria-label="Usar localização real do dispositivo"
+        className="absolute right-4 top-20 z-[500] size-12 rounded-full bg-card/95 text-foreground shadow-xl backdrop-blur hover:bg-card"
+        onClick={requestDeviceLocation}
       >
         <LocateFixed className="size-5 text-[#5B4DFF]" />
       </Button>
 
-      <div className="absolute inset-0 z-20">
-        {healthUnits.map((unit) => {
-          const isSelected = unit.id === selectedUnitId || unit.id === showRouteToId;
-          return (
-            <button
-              key={unit.id}
-              className="group absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer text-left"
-              style={getPosition(unit.lat, unit.lng)}
-              onClick={() => onSelectUnit?.(unit)}
-              aria-label={`${unit.name}, ${getStatusLabel(unit.status)}`}
-            >
-              <span className={`relative grid size-9 place-items-center rounded-full border-2 border-white/90 ${getStatusColor(unit.status)} ${isSelected ? "scale-125 ring-4 ring-[#5B4DFF]/35" : ""}`}>
-                {unit.type === "Farmácia" ? <Pill className="size-4 text-white" /> : unit.type === "UBS" ? <Cross className="size-4 text-white" /> : <Building2 className="size-4 text-white" />}
-                <span className="absolute inset-0 rounded-full border border-white/60 animate-ping" />
-              </span>
+      {showConsent && (
+        <Card className="absolute inset-x-3 top-36 z-[500] rounded-3xl border-2 bg-card/95 p-4 shadow-2xl backdrop-blur md:left-auto md:right-5 md:w-[360px]">
+          <div className="flex gap-3">
+            <ShieldAlert className="mt-0.5 size-5 shrink-0 text-accent" />
+            <div>
+              <p className="font-medium">Usar localização real</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Com sua permissão, salvamos uma localização aproximada em cookie por 6 horas para calcular unidades próximas e rotas.
+              </p>
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <Button variant="secondary" className="rounded-2xl" onClick={() => setShowConsent(false)}>
+                  Agora não
+                </Button>
+                <Button className="rounded-2xl bg-accent hover:bg-accent/90" onClick={requestDeviceLocation}>
+                  Permitir
+                </Button>
+              </div>
+            </div>
+          </div>
+        </Card>
+      )}
 
-              <Card className="pointer-events-none absolute left-1/2 top-11 z-50 hidden w-[268px] -translate-x-1/2 border-2 bg-card/95 p-3 opacity-0 shadow-2xl backdrop-blur transition-opacity duration-200 group-hover:opacity-100 sm:block">
-                <div className="space-y-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <p className="leading-tight font-medium">{unit.name}</p>
-                      <p className="text-xs text-muted-foreground">{unit.type} • {unit.address}</p>
-                    </div>
-                    <Badge variant="outline" className="shrink-0 text-xs">
-                      {getStatusLabel(unit.status)}
-                    </Badge>
-                  </div>
-                  <div className="grid grid-cols-3 gap-2 text-xs">
-                    <span className="flex items-center gap-1 text-muted-foreground"><Clock className="size-3.5" />{unit.waitTime} min</span>
-                    <span className="flex items-center gap-1 text-muted-foreground"><Users className="size-3.5" />{unit.currentOccupancy}/{unit.capacity}</span>
-                    <span className="flex items-center gap-1 text-muted-foreground"><Navigation2 className="size-3.5" />{unit.routeTime}</span>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {unit.specialties.slice(0, 3).map((item) => (
-                      <Badge key={item} variant="secondary" className="text-[11px]">{item}</Badge>
-                    ))}
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {unit.vaccines.length > 0 && <Badge className="gap-1 bg-[#003B8E] text-white hover:bg-[#003B8E]"><Syringe className="size-3" /> Vacinas</Badge>}
-                    {unit.medicines.length > 0 && <Badge className="gap-1 bg-[#5B4DFF] text-white hover:bg-[#5B4DFF]"><Pill className="size-3" /> Medicamentos</Badge>}
-                  </div>
-                </div>
-              </Card>
-            </button>
-          );
-        })}
-      </div>
+      {locationStatus === "denied" && (
+        <Card className="absolute inset-x-3 top-36 z-[500] rounded-3xl border-2 bg-card/95 p-3 text-sm shadow-xl backdrop-blur md:left-auto md:right-5 md:w-[340px]">
+          Não foi possível acessar a localização. Você ainda pode usar o mapa e selecionar unidades manualmente.
+        </Card>
+      )}
 
-      <div className="absolute bottom-24 left-3 right-3 z-30 rounded-2xl border bg-card/95 p-3 shadow-xl backdrop-blur md:bottom-4 md:left-4 md:right-auto md:max-w-[calc(100%-260px)]">
+      <Card className="absolute bottom-24 left-3 right-3 z-[500] rounded-2xl border bg-card/95 p-3 shadow-xl backdrop-blur md:bottom-4 md:left-4 md:right-auto md:max-w-[calc(100%-260px)]">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <span className="flex items-center gap-2 text-sm"><span className="size-3 rounded-full bg-[#22c55e]" />Normal</span>
           <span className="flex items-center gap-2 text-sm"><span className="size-3 rounded-full bg-[#eab308]" />Alta demanda</span>
           <span className="flex items-center gap-2 text-sm"><span className="size-3 rounded-full bg-[#ef4444]" />Lotado</span>
-          <span className="flex items-center gap-2 text-sm text-red-600 dark:text-red-300"><AlertTriangle className="size-4" />Risco epidemiológico</span>
+          <span className="flex items-center gap-2 text-sm text-red-600 dark:text-red-300"><AlertTriangle className="size-4" />Risco</span>
+          <span className="flex items-center gap-2 text-sm text-[#5B4DFF]"><Navigation2 className="size-4" />Sua posição</span>
+          <span className="hidden items-center gap-2 text-sm text-muted-foreground sm:flex"><Cross className="size-4" />UBS</span>
+          <span className="hidden items-center gap-2 text-sm text-muted-foreground sm:flex"><Building2 className="size-4" />Hospital/UPA</span>
+          <span className="hidden items-center gap-2 text-sm text-muted-foreground sm:flex"><Pill className="size-4" />Farmácia</span>
+          <span className="hidden items-center gap-2 text-sm text-muted-foreground sm:flex"><Syringe className="size-4" />Vacinação</span>
         </div>
-      </div>
+      </Card>
+
+      {locationStatus === "asking" && (
+        <div className="absolute left-1/2 top-1/2 z-[500] -translate-x-1/2 -translate-y-1/2 rounded-full bg-card/95 px-4 py-2 text-sm shadow-xl backdrop-blur">
+          Solicitando localização...
+        </div>
+      )}
     </div>
   );
 }
