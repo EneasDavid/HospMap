@@ -29,18 +29,29 @@ type HealthUnitInput = {
   phone?: string;
 };
 
-const triageModel = process.env.OPENAI_TRIAGE_MODEL || "gpt-4o-mini";
-const visionModel = process.env.OPENAI_VISION_MODEL || "llama-4-scout-17b-16e-instruct";
-const transcriptionModel = process.env.OPENAI_TRANSCRIPTION_MODEL || "gpt-4o-mini-transcribe";
-const geminiModel = process.env.GEMINI_TRIAGE_MODEL || "gemini-1.5-flash";
-const aiProvider = (process.env.AI_PROVIDER || (process.env.GEMINI_API_KEY ? "gemini" : "openai")).toLowerCase();
 const cleanEnv = (value?: string) => value?.trim().replace(/^["']|["']$/g, "");
 const openAIBaseUrl = cleanEnv(process.env.OPENAI_BASE_URL);
 const isGroq = openAIBaseUrl?.includes("api.groq.com");
+const groqTextModel = "llama-3.3-70b-versatile";
+const groqVisionModel = "llama-4-scout-17b-16e-instruct";
+const requestedTriageModel = cleanEnv(process.env.OPENAI_TRIAGE_MODEL);
+const requestedVisionModel = cleanEnv(process.env.OPENAI_VISION_MODEL);
+const triageModel = isGroq && (!requestedTriageModel || requestedTriageModel.startsWith("gpt-"))
+  ? groqTextModel
+  : requestedTriageModel || "gpt-4o-mini";
+const visionModel = isGroq && (!requestedVisionModel || requestedVisionModel.startsWith("gpt-"))
+  ? groqVisionModel
+  : requestedVisionModel || groqVisionModel;
+const transcriptionModel = cleanEnv(process.env.OPENAI_TRANSCRIPTION_MODEL) || "gpt-4o-mini-transcribe";
+const geminiModel = cleanEnv(process.env.GEMINI_TRIAGE_MODEL) || "gemini-1.5-flash";
+const aiProvider = (cleanEnv(process.env.AI_PROVIDER) || (process.env.GEMINI_API_KEY ? "gemini" : "openai")).toLowerCase();
 const openAICompatibleKey = isGroq
   ? cleanEnv(process.env.GROQ_API_KEY) || cleanEnv(process.env.OPENAI_API_KEY)
   : cleanEnv(process.env.OPENAI_API_KEY) || cleanEnv(process.env.GROQ_API_KEY);
 const keyFormatError = isGroq && openAICompatibleKey && !openAICompatibleKey.startsWith("gsk_");
+const shouldLogAiError = (error: any) =>
+  ![401, 404, 429].includes(Number(error?.status)) &&
+  !["invalid_api_key", "model_not_found"].includes(String(error?.code || ""));
 
 type TriageResult = {
   summary: string;
@@ -57,6 +68,8 @@ type TriageResult = {
   routeInstruction: string;
   confidence: number;
 };
+
+type UnitKind = "ubs" | "upa" | "hospital" | "helvio";
 
 const helvioAutoUnit: HealthUnitInput = {
   id: "helvio-auto",
@@ -95,7 +108,7 @@ const attachRecommendedUnit = (result: TriageResult, units: HealthUnitInput[]) =
   };
 };
 
-const chooseUnit = (units: HealthUnitInput[], kind: "ubs" | "upa" | "hospital" | "helvio") => {
+const chooseUnit = (units: HealthUnitInput[], kind: UnitKind) => {
   const normalizedUnitText = (unit: HealthUnitInput) =>
     normalize(`${unit.name} ${unit.type} ${unit.specialties.join(" ")} ${unit.medicines.join(" ")} ${unit.vaccines.join(" ")}`);
 
@@ -130,13 +143,58 @@ const chooseUnit = (units: HealthUnitInput[], kind: "ubs" | "upa" | "hospital" |
   return ordered.find((unit) => normalize(unit.type).includes("hospital")) || ordered.find((unit) => normalize(unit.type).includes("upa")) || ordered[0];
 };
 
+const visualCareKind = (result: TriageResult, evidence = ""): UnitKind | null => {
+  const text = normalize(`${evidence} ${result.summary} ${result.possibleProblem} ${result.recommendedAction} ${result.redFlags.join(" ")}`);
+
+  if (/picad|mordid|ferroada|cobra|escorpiao|aranha|lacraia|dengue|zika|chikungunya|malaria|leptospirose|leishmaniose|raiva|infectologia|doenca tropical|doenca infecciosa/.test(text)) {
+    return "helvio";
+  }
+
+  if (result.woundSeverity === "grave" || result.careLevel === "terciario") return "hospital";
+  if (result.woundSeverity === "profunda" || result.careLevel === "secundario") return "upa";
+  if (result.woundSeverity === "moderada" && result.riskLevel !== "baixo") return "upa";
+  if (result.woundSeverity === "leve" || result.careLevel === "primario") return "ubs";
+
+  return null;
+};
+
+const alignUnitWithClinicalLevel = (result: TriageResult, units: HealthUnitInput[], evidence = ""): TriageResult => {
+  const kind = visualCareKind(result, evidence);
+  if (!kind) return result;
+
+  const unit = chooseUnit(units, kind);
+  if (!unit || unit.id === result.recommendedUnitId) return result;
+
+  const routeInstructionByKind: Record<UnitKind, string> = {
+    ubs: `Siga para ${unit.name} para limpeza, curativo, orientacao e acompanhamento.`,
+    upa: `Siga para ${unit.name}; cubra a ferida com pano limpo e evite manipular o local.`,
+    hospital: `Siga para ${unit.name} para avaliacao hospitalar e tratamento especializado.`,
+    helvio: `Siga para ${unit.name} para avaliacao especializada em infectologia, doencas tropicais ou acidentes com animais.`,
+  };
+
+  return {
+    ...result,
+    recommendedUnitId: unit.id,
+    unitPhone: unit.phone || result.unitPhone,
+    routeInstruction: routeInstructionByKind[kind],
+    confidence: Math.max(result.confidence || 0, 0.78),
+  };
+};
+
 const withRuleOverrides = (result: TriageResult, units: HealthUnitInput[], evidence = ""): TriageResult => {
   const text = normalize(
     `${evidence} ${result.summary} ${result.possibleProblem} ${result.recommendedAction} ${result.woundSeverity} ${result.careLevel} ${result.redFlags.join(" ")}`,
   );
   const strokeLike =
     /pior dor de cabeca da minha vida|pior dor da minha vida|dor de cabeca explosiva|dor de cabeca subita|cefaleia subita|cefaleia explosiva|avc|derrame|boca torta|fala enrolada|fraqueza em um lado|perda de forca/.test(text);
-  const snakeLike = /cobra|serpente|ofidic|jararaca|cascavel|surucucu|coral|animal peconhento|animal venenoso|picada venenosa|escorpiao|escorpião/.test(text);
+  const biteLike =
+    /picad|mordid|ferroada|cobra|serpente|ofidic|jararaca|cascavel|surucucu|coral|animal peconhento|animal venenoso|escorpiao|escorpião|aranha|lacraia|centopeia|abelha|marimbondo|vespa|mosquito|carrapato/.test(
+      text,
+    );
+  const tropicalLike =
+    /doenca tropical|doenca infecciosa|infectologia|dengue|zika|chikungunya|chicungunha|malaria|febre amarela|leptospirose|calazar|leishmaniose|hanseniase|tuberculose|meningite|hepatite|raiva|febre alta com manchas|febre persistente|febre e dor no corpo|febre com sangramento/.test(
+      text,
+    );
   const deepWoundLike =
     /ferida aberta profunda|ferida profunda|ferimento profundo|corte profundo|corte fundo|laceracao|laceração|ponto|pontos|sutura|sangramento intenso|muito sangue|exposicao de tecido|exposição de tecido|aberta e profunda|aberto profundo/.test(text);
   const lightWoundLike = /arranhao|ferida leve|escoriacao|ralado|curativo simples/.test(text) && !deepWoundLike;
@@ -163,24 +221,35 @@ const withRuleOverrides = (result: TriageResult, units: HealthUnitInput[], evide
     };
   }
 
-  if (snakeLike) {
+  if (biteLike || tropicalLike) {
     const unit = chooseUnit(units, "helvio");
+    const isTropical = tropicalLike && !biteLike;
     return {
       ...result,
-      summary: "Com base no relato, ha suspeita de acidente por animal peconhento.",
-      possibleProblem: "Voce pode estar com uma picada de cobra que precisa de avaliacao urgente e possivel soro especifico.",
+      summary: isTropical
+        ? "Com base no relato, ha suspeita de doenca tropical ou infecciosa que precisa de avaliacao especializada."
+        : "Com base no relato, ha suspeita de picada, mordida ou acidente com animal que precisa de avaliacao especializada.",
+      possibleProblem: isTropical
+        ? "O quadro pode envolver doenca tropical ou infecciosa, especialmente se houver febre, manchas, sangramento, dor intensa ou piora rapida."
+        : "O quadro pode envolver picada, mordida, ferroada ou acidente com animal, com risco de reacao, infeccao ou envenenamento.",
       riskLevel: "alto",
       woundSeverity: "grave",
       careLevel: "terciario",
-      redFlags: ["Picada de cobra", "Dor ou inchaco progressivo", "Risco de envenenamento"],
+      redFlags: isTropical
+        ? ["Doenca tropical ou infecciosa", "Febre persistente", "Piora rapida"]
+        : ["Picada ou mordida", "Dor ou inchaco progressivo", "Risco de infeccao ou envenenamento"],
       recommendedAction: unit
-        ? `E recomendado que va para ${unit.name} para avaliacao de acidente ofidico e tratamento adequado. Se houver falta de ar, desmaio, sangramento, sonolencia ou piora rapida, chame o SAMU 192.`
-        : "E recomendado procurar atendimento hospitalar com capacidade para acidente ofidico. Se houver falta de ar, desmaio, sangramento, sonolencia ou piora rapida, chame o SAMU 192.",
+        ? `E recomendado que va para ${unit.name} para avaliacao especializada em infectologia, doencas tropicais ou acidentes com animais. Se houver falta de ar, desmaio, sangramento, sonolencia ou piora rapida, chame o SAMU 192.`
+        : "E recomendado procurar atendimento hospitalar com infectologia ou doencas tropicais. Se houver falta de ar, desmaio, sangramento, sonolencia ou piora rapida, chame o SAMU 192.",
       recommendedUnitId: unit?.id || result.recommendedUnitId,
       shouldCallSamu: result.shouldCallSamu,
       ambulancePhone: "192",
       unitPhone: unit?.phone || result.unitPhone,
-      routeInstruction: unit ? `Siga para ${unit.name}; nao tente cortar, sugar ou amarrar o local da picada.` : result.routeInstruction,
+      routeInstruction: unit
+        ? isTropical
+          ? `Siga para ${unit.name}; leve informacoes sobre inicio da febre, manchas, sangramentos, viagens e exposicoes recentes.`
+          : `Siga para ${unit.name}; nao tente cortar, sugar ou amarrar o local da picada.`
+        : result.routeInstruction,
       confidence: Math.max(result.confidence || 0, 0.88),
     };
   }
@@ -324,9 +393,11 @@ const createOpenAIClient = () =>
   });
 
 const buildSystemInstruction = (responseLanguageName: string) =>
-  `Você é um assistente de triagem em saúde pública no Brasil, integrado ao HospMap. Não faça diagnóstico definitivo. Use a IA para reconhecer padrões no texto, áudio e imagem: sintomas, gravidade provável, sinais de alerta, evidências visuais e grau de ferida. Classifique feridas em woundSeverity: nenhuma, leve, moderada, profunda ou grave. Classifique o nível de atendimento em careLevel: primario para UBS/postinho/curativo simples; secundario para UPA/urgência/pontos/sutura/observação; terciario para hospital especializado/alta complexidade/acidente ofídico/soro/UTI. A decisão de unidade deve respeitar as unidades fornecidas e o nível de cuidado. Casos de pior dor de cabeça da vida, dor de cabeça súbita/explosiva, AVC, fraqueza em um lado, fala enrolada, confusão, dor no peito, falta de ar, desmaio ou piora rápida devem indicar UPA/emergência e recomendar SAMU 192. Picada de cobra ou animal peçonhento deve procurar serviço com acidente ofídico/soro, preferindo Hospital Escola Dr. Hélvio Auto se estiver na lista. Ferida leve/arranhão/escoriação deve ir para UBS/postinho; ferida profunda/corte fundo/precisa de ponto/sutura/sangramento intenso deve ir para UPA. Responda em ${responseLanguageName}. Responda somente JSON válido com os campos: summary, possibleProblem, riskLevel (baixo|moderado|alto|emergencia), woundSeverity (nenhuma|leve|moderada|profunda|grave), careLevel (primario|secundario|terciario), redFlags array, recommendedAction, recommendedUnitId, shouldCallSamu boolean, ambulancePhone, unitPhone, routeInstruction, confidence number entre 0 e 1.`;
+  `Você é um assistente de triagem em saúde pública no Brasil, integrado ao HospMap. Não faça diagnóstico definitivo. Use a IA para reconhecer padrões no texto, áudio e imagem: sintomas, gravidade provável, sinais de alerta, evidências visuais e grau de ferida. Quando houver imagem, analise obrigatoriamente a imagem enviada e descreva no JSON o que é visualmente provável: arranhão/escoriação, ferida superficial, ferida aberta, corte profundo, sangramento, secreção/pus, vermelhidão ao redor, inchaço, queimadura, mordida/picada ou sinais de infecção. Não responda que falta modelo de visão se uma imagem foi anexada; classifique com incerteza quando necessário e ajuste confidence. Classifique feridas em woundSeverity: nenhuma para ausência de ferida; leve para arranhão, ralado, escoriação ou ferida superficial sem abertura profunda; moderada para ferida aberta pequena, vermelhidão importante, secreção leve ou queimadura limitada; profunda para corte aberto/fundo, bordas separadas, possível necessidade de ponto ou tecido exposto; grave para sangramento intenso, necrose, grande área, queimadura extensa, mordida/picada relevante ou sinais sistêmicos. Classifique o nível de atendimento em careLevel: primario para UBS/postinho/curativo simples; secundario para UPA/urgência/pontos/sutura/observação; terciario para hospital especializado/alta complexidade/acidente ofídico/soro/infectologia/doenças tropicais/UTI. Regra de unidade por imagem: woundSeverity leve + careLevel primario deve indicar UBS/postinho; woundSeverity moderada com sinais de infecção, profunda ou careLevel secundario deve indicar UPA; woundSeverity grave ou careLevel terciario deve indicar hospital especializado. A decisão de unidade deve respeitar as unidades fornecidas e o nível de cuidado. Casos de pior dor de cabeça da vida, dor de cabeça súbita/explosiva, AVC, fraqueza em um lado, fala enrolada, confusão, dor no peito, falta de ar, desmaio ou piora rápida devem indicar UPA/emergência e recomendar SAMU 192. Qualquer picada, mordida ou ferroada, incluindo cobra, escorpião, aranha, lacraia, abelha, marimbondo, mosquito ou carrapato, deve preferir o Hospital Escola Dr. Hélvio Auto. Doenças tropicais ou infecciosas no geral, incluindo dengue, zika, chikungunya, malária, febre amarela, leptospirose, leishmaniose, meningite, hepatite, raiva, febre persistente com manchas ou sangramento, também devem preferir o Hospital Escola Dr. Hélvio Auto. Ferida leve/arranhão/escoriação deve ir para UBS/postinho; ferida profunda/corte fundo/precisa de ponto/sutura/sangramento intenso deve ir para UPA. Responda em ${responseLanguageName}. Responda somente JSON válido com os campos: summary, possibleProblem, riskLevel (baixo|moderado|alto|emergencia), woundSeverity (nenhuma|leve|moderada|profunda|grave), careLevel (primario|secundario|terciario), redFlags array, recommendedAction, recommendedUnitId, shouldCallSamu boolean, ambulancePhone, unitPhone, routeInstruction, confidence number entre 0 e 1.`;
 
 export default async function handler(request: any, response: any) {
+  response.setHeader("Cache-Control", "no-store, max-age=0");
+
   if (request.method !== "POST") {
     response.setHeader("Allow", "POST");
     return response.status(405).json({ error: "Method not allowed" });
@@ -403,6 +474,9 @@ export default async function handler(request: any, response: any) {
       `Modo escolhido: ${mode || "texto"}.`,
       `Transcrição de áudio: ${audioTranscripts.join("\n") || "Nenhum áudio transcrito."}`,
       `Anexos recebidos: ${images.length} imagem(ns) e ${audios.length} audio(s). Considere obrigatoriamente todos os anexos enviados.`,
+      images.length > 0
+        ? "Tarefa visual obrigatoria: classifique a imagem em ferida leve, moderada, profunda ou grave e escolha a unidade por esse grau."
+        : "Sem imagem para analise visual.",
       `Localização aproximada: ${location ? `${location.lat}, ${location.lng}, precisão ${location.accuracy || "desconhecida"}m` : "não informada"}.`,
       `Unidades disponíveis: ${JSON.stringify(triageUnits)}`,
     ].join("\n\n");
@@ -468,21 +542,20 @@ export default async function handler(request: any, response: any) {
       parsed = safeJson(aiResponse.choices[0]?.message?.content || "{}");
     }
 
-    const merged = withRuleOverrides(
-      {
-        ...fallback,
-        ...parsed,
-        redFlags: Array.isArray(parsed.redFlags) ? parsed.redFlags : fallback.redFlags,
-        woundSeverity: ["nenhuma", "leve", "moderada", "profunda", "grave"].includes(String(parsed.woundSeverity))
-          ? parsed.woundSeverity
-          : fallback.woundSeverity,
-        careLevel: ["primario", "secundario", "terciario"].includes(String(parsed.careLevel)) ? parsed.careLevel : fallback.careLevel,
-        ambulancePhone: parsed.ambulancePhone || fallback.ambulancePhone,
-        confidence: typeof parsed.confidence === "number" ? parsed.confidence : fallback.confidence,
-      } as TriageResult,
-      triageUnits,
-      `${text || ""}\n${audioTranscripts.join("\n")}`,
-    );
+    const mergedInput = {
+      ...fallback,
+      ...parsed,
+      redFlags: Array.isArray(parsed.redFlags) ? parsed.redFlags : fallback.redFlags,
+      woundSeverity: ["nenhuma", "leve", "moderada", "profunda", "grave"].includes(String(parsed.woundSeverity))
+        ? parsed.woundSeverity
+        : fallback.woundSeverity,
+      careLevel: ["primario", "secundario", "terciario"].includes(String(parsed.careLevel)) ? parsed.careLevel : fallback.careLevel,
+      ambulancePhone: parsed.ambulancePhone || fallback.ambulancePhone,
+      confidence: typeof parsed.confidence === "number" ? parsed.confidence : fallback.confidence,
+    } as TriageResult;
+
+    const decisionEvidence = `${text || ""}\n${audioTranscripts.join("\n")}\n${images.length > 0 ? "imagem anexada para triagem visual" : ""}`;
+    const merged = alignUnitWithClinicalLevel(withRuleOverrides(mergedInput, triageUnits, decisionEvidence), triageUnits, decisionEvidence);
 
     const safeUnitId = triageUnits.some((unit) => unit.id === merged.recommendedUnitId) ? merged.recommendedUnitId : fallback.recommendedUnitId;
     const recommendedUnit = triageUnits.find((unit) => unit.id === safeUnitId);
@@ -492,14 +565,17 @@ export default async function handler(request: any, response: any) {
       recommendedUnit,
     });
   } catch (error) {
-    console.error("triage-api-error", error);
+    if (shouldLogAiError(error)) console.error("triage-api-error", error);
     const authFailed = (error as any)?.status === 401 || (error as any)?.code === "invalid_api_key";
+    const modelFailed = (error as any)?.status === 404 || (error as any)?.code === "model_not_found";
     const triageUnits = ensureReferralUnits(request.body?.units);
     const fallback = buildLocalFallback(triageUnits, request.body?.text, request.body?.attachments);
     return response.status(200).json({
       ...attachRecommendedUnit(fallback, triageUnits),
       summary: authFailed
         ? "A chave da IA foi rejeitada pelo provedor. Resultado local de segurança retornado."
+        : modelFailed
+          ? "O modelo configurado nao existe nesse provedor. Resultado local de segurança retornado."
         : "Não foi possível concluir a análise externa. Resultado local de segurança retornado.",
     });
   }
