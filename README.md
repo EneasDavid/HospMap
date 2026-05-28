@@ -28,8 +28,28 @@ Configure na Vercel e no GitHub Actions:
 
 ```bash
 OPENAI_API_KEY=sk-...
+OPENAI_BASE_URL=https://api.openai.com/v1
 OPENAI_TRIAGE_MODEL=gpt-4o-mini
 OPENAI_TRANSCRIPTION_MODEL=gpt-4o-mini-transcribe
+AI_PROVIDER=openai
+```
+
+Para Groq, mantenha `AI_PROVIDER=openai` e use a URL compativel:
+
+```bash
+OPENAI_API_KEY=gsk_...
+# ou GROQ_API_KEY=gsk_...
+OPENAI_BASE_URL=https://api.groq.com/openai/v1
+OPENAI_TRIAGE_MODEL=llama-3.3-70b-versatile
+OPENAI_TRANSCRIPTION_MODEL=whisper-large-v3
+```
+
+Para Gemini:
+
+```bash
+AI_PROVIDER=gemini
+GEMINI_API_KEY=...
+GEMINI_TRIAGE_MODEL=gemini-1.5-flash
 ```
 
 Para definir o idioma de resposta do chat globalmente, use a variável de ambiente do Vite:
@@ -38,7 +58,11 @@ Para definir o idioma de resposta do chat globalmente, use a variável de ambien
 VITE_CHAT_LANGUAGE=PT
 ```
 
-Os valores suportados são `PT`, `EN` e `ES`. Se não definida, o idioma padrão será `PT`.
+Os valores suportados são `PT`, `EN` e `ES`. Se não definida, o idioma padrão será `PT`. O seletor no chat altera esse idioma global em runtime e envia a escolha como campo separado da mensagem.
+
+## Documentação de triagem e dados
+
+Veja [docs/triagem-e-dados.md](docs/triagem-e-dados.md) para entender de onde vêm os dados do mapa, as unidades de saúde, quais modelos de IA são usados e quais travas reduzem alucinação.
 
 ## Deploy na Vercel
 

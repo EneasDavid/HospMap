@@ -2,6 +2,7 @@
 import process from "process";
 import { Buffer } from "buffer";
 import OpenAI, { toFile } from "openai";
+import { GoogleGenerativeAI } from "@google/generative-ai";
 
 type Attachment = {
   kind: "image" | "audio";
@@ -28,15 +29,184 @@ type HealthUnitInput = {
 
 const triageModel = process.env.OPENAI_TRIAGE_MODEL || "gpt-4o-mini";
 const transcriptionModel = process.env.OPENAI_TRANSCRIPTION_MODEL || "gpt-4o-mini-transcribe";
+const geminiModel = process.env.GEMINI_TRIAGE_MODEL || "gemini-1.5-flash";
+const aiProvider = (process.env.AI_PROVIDER || (process.env.GEMINI_API_KEY ? "gemini" : "openai")).toLowerCase();
+const openAICompatibleKey = process.env.OPENAI_API_KEY || process.env.GROQ_API_KEY;
 
-const buildLocalFallback = (units: HealthUnitInput[] = [], text = "", attachments: Attachment[] = []) => {
-  const normalized = text.toLowerCase();
+type TriageResult = {
+  summary: string;
+  possibleProblem: string;
+  riskLevel: "baixo" | "moderado" | "alto" | "emergencia";
+  redFlags: string[];
+  recommendedAction: string;
+  recommendedUnitId: string;
+  shouldCallSamu: boolean;
+  ambulancePhone: string;
+  unitPhone?: string;
+  routeInstruction: string;
+  confidence: number;
+};
+
+const normalize = (value = "") =>
+  value
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase();
+
+const chooseUnit = (units: HealthUnitInput[], kind: "ubs" | "upa" | "hospital" | "helvio") => {
+  const normalizedUnitText = (unit: HealthUnitInput) =>
+    normalize(`${unit.name} ${unit.type} ${unit.specialties.join(" ")} ${unit.medicines.join(" ")} ${unit.vaccines.join(" ")}`);
+
+  const ordered = [...units].sort((a, b) => {
+    const load = (unit: HealthUnitInput) => unit.waitTime + (unit.currentOccupancy / Math.max(unit.capacity, 1)) * 60;
+    return load(a) - load(b);
+  });
+
+  if (kind === "helvio") {
+    return (
+      ordered.find((unit) => normalizedUnitText(unit).includes("helvio")) ||
+      ordered.find((unit) => /antiofidico|peconhento|infectologia/.test(normalizedUnitText(unit))) ||
+      ordered.find((unit) => normalize(unit.type).includes("hospital")) ||
+      ordered.find((unit) => normalize(unit.type).includes("upa")) ||
+      ordered[0]
+    );
+  }
+
+  if (kind === "ubs") {
+    return ordered.find((unit) => normalize(unit.type).includes("ubs")) || ordered[0];
+  }
+
+  if (kind === "upa") {
+    return (
+      ordered.find((unit) => normalize(unit.type).includes("upa")) ||
+      ordered.find((unit) => normalize(unit.type).includes("emergencia")) ||
+      ordered.find((unit) => normalize(unit.type).includes("hospital")) ||
+      ordered[0]
+    );
+  }
+
+  return ordered.find((unit) => normalize(unit.type).includes("hospital")) || ordered.find((unit) => normalize(unit.type).includes("upa")) || ordered[0];
+};
+
+const withRuleOverrides = (result: TriageResult, units: HealthUnitInput[], evidence = ""): TriageResult => {
+  const text = normalize(`${evidence} ${result.summary} ${result.possibleProblem} ${result.recommendedAction} ${result.redFlags.join(" ")}`);
+  const strokeLike =
+    /pior dor de cabeca da minha vida|pior dor da minha vida|avc|derrame|boca torta|fala enrolada|fraqueza em um lado|perda de forca/.test(text);
+  const snakeLike = /cobra|serpente|ofidic|jararaca|cascavel|surucucu|coral/.test(text);
+  const deepWoundLike = /ferida aberta profunda|corte profundo|ponto|sutura|sangramento intenso|muito sangue|exposicao de tecido/.test(text);
+  const lightWoundLike = /arranhao|ferida leve|escoriacao|ralado|curativo simples/.test(text) && !deepWoundLike;
+
+  if (strokeLike) {
+    const unit = chooseUnit(units, "upa");
+    return {
+      ...result,
+      summary: "Com base no relato, ha sinal de alerta para AVC ou outra emergencia neurologica.",
+      possibleProblem: "O quadro pode sugerir AVC ou outra urgencia neurologica. Isto e triagem, nao diagnostico definitivo.",
+      riskLevel: "emergencia",
+      redFlags: ["Pior dor de cabeca da vida", "Risco neurologico", "Piora rapida"],
+      recommendedAction: unit
+        ? `E recomendado ir imediatamente para ${unit.name}. Pelo risco de AVC, chame o SAMU 192 se houver fraqueza, fala enrolada, confusao, desmaio ou piora rapida.`
+        : "E recomendado procurar uma UPA imediatamente. Pelo risco de AVC, chame o SAMU 192 se houver fraqueza, fala enrolada, confusao, desmaio ou piora rapida.",
+      recommendedUnitId: unit?.id || result.recommendedUnitId,
+      shouldCallSamu: true,
+      ambulancePhone: "192",
+      unitPhone: unit?.phone || result.unitPhone,
+      routeInstruction: unit ? `Va para ${unit.name} apenas se for seguro ir por conta propria; em sinais neurologicos, priorize SAMU 192.` : result.routeInstruction,
+      confidence: Math.max(result.confidence || 0, 0.9),
+    };
+  }
+
+  if (snakeLike) {
+    const unit = chooseUnit(units, "helvio");
+    return {
+      ...result,
+      summary: "Com base no relato, ha suspeita de acidente por animal peconhento.",
+      possibleProblem: "Voce pode estar com uma picada de cobra que precisa de avaliacao urgente e possivel soro especifico.",
+      riskLevel: "alto",
+      redFlags: ["Picada de cobra", "Dor ou inchaco progressivo", "Risco de envenenamento"],
+      recommendedAction: unit
+        ? `E recomendado que va para ${unit.name} para avaliacao de acidente ofidico e tratamento adequado. Se houver falta de ar, desmaio, sangramento, sonolencia ou piora rapida, chame o SAMU 192.`
+        : "E recomendado procurar atendimento hospitalar com capacidade para acidente ofidico. Se houver falta de ar, desmaio, sangramento, sonolencia ou piora rapida, chame o SAMU 192.",
+      recommendedUnitId: unit?.id || result.recommendedUnitId,
+      shouldCallSamu: result.shouldCallSamu,
+      ambulancePhone: "192",
+      unitPhone: unit?.phone || result.unitPhone,
+      routeInstruction: unit ? `Siga para ${unit.name}; nao tente cortar, sugar ou amarrar o local da picada.` : result.routeInstruction,
+      confidence: Math.max(result.confidence || 0, 0.88),
+    };
+  }
+
+  if (deepWoundLike) {
+    const unit = chooseUnit(units, "upa");
+    return {
+      ...result,
+      summary: "Com base no relato ou imagem, a ferida pode precisar de fechamento e avaliacao de urgencia.",
+      possibleProblem: "O quadro sugere ferida aberta profunda com possivel necessidade de pontos, limpeza adequada e avaliacao de vacina.",
+      riskLevel: "moderado",
+      redFlags: ["Ferida profunda", "Possivel necessidade de pontos", "Risco de infeccao"],
+      recommendedAction: unit
+        ? `E recomendado que va para ${unit.name} para avaliar necessidade de ponto, limpeza e curativo.`
+        : "E recomendado procurar uma UPA para avaliar necessidade de ponto, limpeza e curativo.",
+      recommendedUnitId: unit?.id || result.recommendedUnitId,
+      shouldCallSamu: false,
+      ambulancePhone: "192",
+      unitPhone: unit?.phone || result.unitPhone,
+      routeInstruction: unit ? `Siga para ${unit.name}; cubra a ferida com pano limpo e evite manipular o local.` : result.routeInstruction,
+      confidence: Math.max(result.confidence || 0, 0.82),
+    };
+  }
+
+  if (lightWoundLike) {
+    const unit = chooseUnit(units, "ubs");
+    return {
+      ...result,
+      summary: "Com base no relato ou imagem, parece uma ferida leve compatível com curativo simples.",
+      possibleProblem: "O quadro sugere arranhao ou escoriacao leve, mas precisa de avaliacao se houver sujeira, dor, vermelhidao ou risco de tetano.",
+      riskLevel: "baixo",
+      redFlags: ["Vermelhidao crescente", "Pus", "Febre", "Dor piorando"],
+      recommendedAction: unit
+        ? `E recomendado ir para ${unit.name} para limpeza, curativo e orientacao de vacina se necessario.`
+        : "E recomendado procurar uma UBS ou postinho para limpeza, curativo e orientacao de vacina se necessario.",
+      recommendedUnitId: unit?.id || result.recommendedUnitId,
+      shouldCallSamu: false,
+      ambulancePhone: "192",
+      unitPhone: unit?.phone || result.unitPhone,
+      routeInstruction: unit ? `Siga para ${unit.name}; lave com agua corrente se possivel e mantenha coberto.` : result.routeInstruction,
+      confidence: Math.max(result.confidence || 0, 0.8),
+    };
+  }
+
+  return result;
+};
+
+const buildLocalFallback = (units: HealthUnitInput[] = [], text = "", attachments: Attachment[] = [], evidence = "") => {
+  const normalized = normalize(`${text}\n${evidence}`);
   const hasImage = attachments.some((item) => item.kind === "image");
   const hasAudio = attachments.some((item) => item.kind === "audio");
   const emergencyWords = ["falta de ar", "desmaio", "convuls", "sangramento", "dor no peito", "acidente", "queimadura", "avc", "infarto"];
   const primaryWords = ["vacina", "receita", "consulta", "pressao", "diabetes", "curativo", "exame"];
   const isEmergency = emergencyWords.some((word) => normalized.includes(word));
   const wantsPrimary = primaryWords.some((word) => normalized.includes(word));
+  const hasOnlyImageEvidence = hasImage && !normalized.trim();
+
+  if (hasOnlyImageEvidence) {
+    const unit = chooseUnit(units, "ubs");
+    return {
+      summary: "Imagem recebida para triagem. Sem analise visual externa disponivel, o caminho seguro inicial e curativo em atencao primaria.",
+      possibleProblem: "Pode ser uma ferida leve ou arranhao que precisa de limpeza e curativo. Isto e triagem, nao diagnostico definitivo.",
+      riskLevel: "baixo",
+      redFlags: ["Ferida profunda", "Sangramento intenso", "Pus", "Febre", "Dor piorando"],
+      recommendedAction: unit
+        ? `E recomendado ir para ${unit.name} para limpeza, curativo e avaliacao. Se a ferida for profunda, aberta, com sangramento intenso ou precisar de ponto, procure uma UPA.`
+        : "E recomendado procurar uma UBS ou postinho para limpeza, curativo e avaliacao. Se a ferida for profunda, aberta, com sangramento intenso ou precisar de ponto, procure uma UPA.",
+      recommendedUnitId: unit?.id || "",
+      shouldCallSamu: false,
+      ambulancePhone: "192",
+      unitPhone: unit?.phone,
+      routeInstruction: unit ? `Siga para ${unit.name}; se houver profundidade, sangramento importante ou piora, troque para uma UPA.` : "Compare unidades proximas e procure UBS/postinho para curativo.",
+      confidence: 0.45,
+    };
+  }
 
   const rankedUnits = [...units].sort((a, b) => {
     const score = (unit: HealthUnitInput) => {
@@ -44,7 +214,7 @@ const buildLocalFallback = (units: HealthUnitInput[] = [], text = "", attachment
       const type = unit.type.toLowerCase();
       const services = `${unit.specialties.join(" ")} ${unit.medicines.join(" ")} ${unit.vaccines.join(" ")}`.toLowerCase();
       if (isEmergency && (type.includes("hospital") || type.includes("upa") || services.includes("urg"))) value -= 90;
-      if (hasImage && (type.includes("hospital") || type.includes("upa") || services.includes("derm") || services.includes("urg"))) value -= 24;
+      if (hasImage && wantsPrimary && (type.includes("ubs") || services.includes("vacin") || services.includes("enferm"))) value -= 35;
       if (hasAudio && (type.includes("hospital") || type.includes("upa"))) value -= 12;
       if (wantsPrimary && (type.includes("ubs") || services.includes("vacin"))) value -= 70;
       return value;
@@ -53,7 +223,7 @@ const buildLocalFallback = (units: HealthUnitInput[] = [], text = "", attachment
   });
 
   const unit = rankedUnits[0];
-  return {
+  const result: TriageResult = {
     summary: `Com base no ${hasImage ? "texto/imagem" : hasAudio ? "texto/audio" : "texto"} enviado, ha uma queixa que precisa de avaliacao presencial.`,
     possibleProblem: isEmergency
       ? "O quadro pode envolver sinais de urgencia, como falta de ar, dor no peito, desmaio ou sangramento."
@@ -72,6 +242,8 @@ const buildLocalFallback = (units: HealthUnitInput[] = [], text = "", attachment
     routeInstruction: unit ? `Compare a rota ate ${unit.name} e outras unidades proximas no painel de rotas.` : "Libere sua localizacao para comparar rotas das unidades proximas.",
     confidence: 0.58,
   };
+
+  return withRuleOverrides(result, units, `${text}\n${evidence}`);
 };
 
 const parseDataUrl = (dataUrl: string) => {
@@ -88,23 +260,30 @@ const safeJson = (value: string) => {
   return JSON.parse(cleaned);
 };
 
+const createOpenAIClient = () =>
+  new OpenAI({
+    apiKey: openAICompatibleKey,
+    baseURL: process.env.OPENAI_BASE_URL || undefined,
+  });
+
+const buildSystemInstruction = (responseLanguageName: string) =>
+  `Você é um assistente de triagem em saúde pública no Brasil, integrado ao HospMap. Não faça diagnóstico definitivo. Use a IA somente para reconhecer padrões no texto, áudio e imagem: sintomas, gravidade provável, sinais de alerta e evidências visuais. A decisão de unidade deve respeitar as unidades fornecidas e o nível de cuidado: UBS/postinho para atenção primária e curativos simples; UPA para urgência, ferida profunda e ponto; hospital/terciária para alta complexidade e acidentes específicos. Casos de pior dor de cabeça da vida, AVC, fraqueza em um lado, fala enrolada, confusão, dor no peito, falta de ar, desmaio ou piora rápida devem ter SAMU 192 recomendado. Picada de cobra deve procurar serviço com acidente ofídico/soro, preferindo Hospital Escola Dr. Hélvio Auto se estiver na lista. Responda em ${responseLanguageName}. Responda somente JSON válido com os campos: summary, possibleProblem, riskLevel (baixo|moderado|alto|emergencia), redFlags array, recommendedAction, recommendedUnitId, shouldCallSamu boolean, ambulancePhone, unitPhone, routeInstruction, confidence number entre 0 e 1.`;
+
 export default async function handler(request: any, response: any) {
   if (request.method !== "POST") {
     response.setHeader("Allow", "POST");
     return response.status(405).json({ error: "Method not allowed" });
   }
 
-  if (!process.env.OPENAI_API_KEY) {
+  if (!openAICompatibleKey && !process.env.GEMINI_API_KEY) {
     return response.status(200).json({
       ...buildLocalFallback(request.body?.units, request.body?.text, request.body?.attachments),
-      summary: "OPENAI_API_KEY não configurada. Resultado local de segurança retornado.",
+      summary: "Chave de IA nao configurada. Resultado local de seguranca retornado.",
     });
   }
 
   try {
-    const client = new OpenAI({
-      apiKey: process.env.OPENAI_API_KEY,
-    });
+    const client = openAICompatibleKey ? createOpenAIClient() : null;
 
     const {
       text,
@@ -134,8 +313,10 @@ export default async function handler(request: any, response: any) {
     const images = attachments.filter((item) => item.kind === "image").slice(0, 2);
     const audios = attachments.filter((item) => item.kind === "audio").slice(0, 1);
     const audioTranscripts: string[] = [];
+    const shouldUseGemini = Boolean(process.env.GEMINI_API_KEY && (aiProvider === "gemini" || images.length > 0 || !openAICompatibleKey));
 
     for (const audio of audios) {
+      if (!client) break;
       const parsed = parseDataUrl(audio.dataUrl);
       const file = await toFile(parsed.buffer, audio.name || "audio.webm", {
         type: audio.mimeType || parsed.mimeType,
@@ -147,53 +328,101 @@ export default async function handler(request: any, response: any) {
       audioTranscripts.push(transcription.text || "");
     }
 
-    const content: any[] = [
-      {
-        type: "input_text",
-        text: [
-          `Mensagem do paciente: ${text || "Sem texto informado."}`,
-          `Modo escolhido: ${mode || "texto"}.`,
-          `Transcrição de áudio: ${audioTranscripts.join("\n") || "Nenhum áudio anexado."}`,
-          `Anexos recebidos: ${images.length} imagem(ns) e ${audios.length} audio(s). Considere obrigatoriamente todos os anexos enviados.`,
-          `Localização aproximada: ${location ? `${location.lat}, ${location.lng}, precisão ${location.accuracy || "desconhecida"}m` : "não informada"}.`,
-          `Unidades disponíveis: ${JSON.stringify(units)}`,
-        ].join("\n\n"),
-      },
-    ];
+    const evidenceText = [
+      `Mensagem do paciente: ${text || "Sem texto informado."}`,
+      `Modo escolhido: ${mode || "texto"}.`,
+      `Transcrição de áudio: ${audioTranscripts.join("\n") || "Nenhum áudio transcrito."}`,
+      `Anexos recebidos: ${images.length} imagem(ns) e ${audios.length} audio(s). Considere obrigatoriamente todos os anexos enviados.`,
+      `Localização aproximada: ${location ? `${location.lat}, ${location.lng}, precisão ${location.accuracy || "desconhecida"}m` : "não informada"}.`,
+      `Unidades disponíveis: ${JSON.stringify(units)}`,
+    ].join("\n\n");
 
-    for (const image of images) {
-      content.push({
-        type: "input_image",
-        image_url: image.dataUrl,
-        detail: "high",
+    const fallback = buildLocalFallback(units, text, attachments, audioTranscripts.join("\n"));
+    const instructions = buildSystemInstruction(responseLanguageName);
+    let parsed: Partial<TriageResult> = {};
+
+    if (shouldUseGemini) {
+      if (!process.env.GEMINI_API_KEY) throw new Error("GEMINI_API_KEY not configured");
+
+      const gemini = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+      const model = gemini.getGenerativeModel({
+        model: geminiModel,
+        systemInstruction: instructions,
+        generationConfig: {
+          responseMimeType: "application/json",
+        },
       });
+
+      const parts: any[] = [{ text: evidenceText }];
+      for (const item of [...images, ...audios]) {
+        const parsedAttachment = parseDataUrl(item.dataUrl);
+        parts.push({
+          inlineData: {
+            mimeType: item.mimeType || parsedAttachment.mimeType,
+            data: parsedAttachment.buffer.toString("base64"),
+          },
+        });
+      }
+
+      const aiResponse = await model.generateContent(parts);
+      parsed = safeJson(aiResponse.response.text() || "{}");
+    } else {
+      if (!client) throw new Error("OPENAI_API_KEY not configured");
+
+      const content: any[] = [
+        {
+          type: "text",
+          text: evidenceText,
+        },
+      ];
+
+      for (const image of images) {
+        content.push({
+          type: "image_url",
+          image_url: {
+            url: image.dataUrl,
+          },
+        });
+      }
+
+      const aiResponse = await client.chat.completions.create({
+        model: triageModel,
+        messages: [
+          { role: "system", content: instructions },
+          { role: "user", content },
+        ],
+        response_format: { type: "json_object" },
+        temperature: 0.1,
+      });
+
+      parsed = safeJson(aiResponse.choices[0]?.message?.content || "{}");
     }
 
-    const aiResponse = await client.responses.create({
-      model: triageModel,
-      instructions:
-        `Você é um assistente de triagem em saúde pública no Brasil, integrado ao HospMap. Não faça diagnóstico definitivo. Analise obrigatoriamente todo o texto, a transcrição de áudio e cada imagem anexada para estimar risco, sinais de alerta e unidade de atendimento mais adequada entre as unidades fornecidas. Não presuma uma doença fixa: decida pelo conteúdo recebido e pelos serviços/capacidade das unidades. Escreva o summary em linguagem direta, começando com 'Com base no texto/audio/imagem enviado...' quando houver anexos. Escreva possibleProblem como 'voce pode estar com...' ou 'o quadro sugere...', sempre deixando claro que e uma hipotese de triagem, nao diagnostico. Escreva recommendedAction como 'e recomendado que va para [nome da unidade] para tratar/avaliar', justificando pelo servico da unidade. Em sinais graves, recomende SAMU 192. Inclua também telefone para ambulância, telefone da unidade quando existir e orientação de rota caso a pessoa vá por conta própria. Responda em ${responseLanguageName}. Responda somente JSON válido com os campos: summary, possibleProblem, riskLevel (baixo|moderado|alto|emergencia), redFlags array, recommendedAction, recommendedUnitId, shouldCallSamu boolean, ambulancePhone, unitPhone, routeInstruction, confidence number entre 0 e 1.`,
-      input: [
-        {
-          role: "user",
-          content,
-        },
-      ],
-    });
+    const merged = withRuleOverrides(
+      {
+        ...fallback,
+        ...parsed,
+        redFlags: Array.isArray(parsed.redFlags) ? parsed.redFlags : fallback.redFlags,
+        ambulancePhone: parsed.ambulancePhone || fallback.ambulancePhone,
+        confidence: typeof parsed.confidence === "number" ? parsed.confidence : fallback.confidence,
+      } as TriageResult,
+      units,
+      `${text || ""}\n${audioTranscripts.join("\n")}`,
+    );
 
-    const parsed = safeJson(aiResponse.output_text || "{}");
+    const safeUnitId = units.some((unit) => unit.id === merged.recommendedUnitId) ? merged.recommendedUnitId : fallback.recommendedUnitId;
     return response.status(200).json({
-      ...buildLocalFallback(units, text, attachments),
-      ...parsed,
-      recommendedUnitId: units.some((unit) => unit.id === parsed.recommendedUnitId)
-        ? parsed.recommendedUnitId
-        : buildLocalFallback(units, text, attachments).recommendedUnitId,
+      ...merged,
+      recommendedUnitId: safeUnitId,
     });
   } catch (error) {
     console.error("triage-api-error", error);
+    const authFailed = (error as any)?.status === 401 || (error as any)?.code === "invalid_api_key";
     return response.status(200).json({
       ...buildLocalFallback(request.body?.units, request.body?.text, request.body?.attachments),
-      summary: "Não foi possível concluir a análise externa. Resultado local de segurança retornado.",
+      summary: authFailed
+        ? "A chave da IA foi rejeitada pelo provedor. Resultado local de segurança retornado."
+        : "Não foi possível concluir a análise externa. Resultado local de segurança retornado.",
     });
   }
 }

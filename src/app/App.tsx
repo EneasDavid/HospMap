@@ -5,6 +5,7 @@ import {
   Camera,
   CheckCircle2,
   FileAudio,
+  Languages,
   ImagePlus,
   MessageCircle,
   Mic,
@@ -32,6 +33,7 @@ import { toast } from "sonner";
 
 type Panel = "chat" | "analysis" | "recommendation" | "alerts" | "offline" | "route" | null;
 type TriageMode = "auto" | "text" | "audio" | "photo" | "quick" | "translate";
+type ChatLanguage = "PT" | "EN" | "ES";
 
 interface TriageAttachment {
   kind: "image" | "audio";
@@ -44,7 +46,7 @@ interface TriagePayload {
   text: string;
   mode: TriageMode;
   attachments: TriageAttachment[];
-  language?: "PT" | "EN" | "ES";
+  language?: ChatLanguage;
 }
 
 interface TriageResult {
@@ -62,7 +64,7 @@ interface TriageResult {
 }
 
 interface GptHealth {
-  status: "checking" | "online" | "offline" | "missing-key";
+  status: "checking" | "online" | "offline" | "missing-key" | "invalid-key";
   message: string;
 }
 
@@ -78,6 +80,150 @@ const genericFallbackTriage: TriageResult = {
   unitPhone: undefined,
   routeInstruction: "Compare as rotas das unidades proximas e escolha a opcao indicada pela triagem.",
   confidence: 0.55,
+};
+
+type UiCopy = {
+  assistant: string;
+  placeholder: string;
+  recording: string;
+  audioReady: string;
+  cameraFallback: string;
+  audioSent: string;
+  imageSent: string;
+  analyzingToast: string;
+  loadingTitle: string;
+  doneTitle: string;
+  loadingSummary: string;
+  stepNormalized: string;
+  stepRisk: string;
+  stepSelecting: string;
+  stepHypothesis: string;
+  waitingAi: string;
+  seeRecommendation: string;
+  risk: string;
+  aiReport: string;
+  possibleCase: string;
+  indicatedUnit: string;
+  wait: string;
+  route: string;
+  capacity: string;
+  samuWarning: string;
+  monitorWarning: string;
+  ambulance: string;
+  unit: string;
+  ownTransport: string;
+  call: string;
+  seeRoute: string;
+  phoneMissing: string;
+  defaultRoute: (unit: HealthUnit) => string;
+};
+
+const uiText: Record<ChatLanguage, UiCopy> = {
+  PT: {
+    assistant: "Assistente Virtual",
+    placeholder: "Pergunte alguma coisa",
+    recording: "Gravando",
+    audioReady: "Audio pronto para envio",
+    cameraFallback: "Se a camera nao abrir, use a galeria.",
+    audioSent: "Audio gravado",
+    imageSent: "Imagem enviada",
+    analyzingToast: "Analisando...",
+    loadingTitle: "Análise inteligente em andamento",
+    doneTitle: "Análise inteligente concluída",
+    loadingSummary: "Cruzando sintomas, imagem, áudio, área de risco, lotação das unidades e capacidade operacional.",
+    stepNormalized: "Texto, áudio e imagem normalizados pela API",
+    stepRisk: "Risco epidemiológico regional verificado",
+    stepSelecting: "Selecionando unidade responsável",
+    stepHypothesis: "Hipótese de triagem",
+    waitingAi: "Aguardando IA...",
+    seeRecommendation: "Ver recomendação",
+    risk: "Risco",
+    aiReport: "Relatorio da IA",
+    possibleCase: "Possivel quadro",
+    indicatedUnit: "Unidade indicada",
+    wait: "Espera",
+    route: "Rota",
+    capacity: "Cap.",
+    samuWarning: "Em caso de desmaio, confusão mental, manchas roxas, falta de ar ou piora rápida, ligue para o SAMU 192.",
+    monitorWarning: "Procure a unidade indicada e acompanhe sinais de piora.",
+    ambulance: "Solicitar ambulância",
+    unit: "Unidade",
+    ownTransport: "Ir por conta própria",
+    call: "Ligar",
+    seeRoute: "Ver rota",
+    phoneMissing: "Telefone não informado",
+    defaultRoute: (unit: HealthUnit) => `Para ir por conta própria, siga a rota até ${unit.name}. Tempo estimado: ${unit.routeTime}.`,
+  },
+  EN: {
+    assistant: "Virtual Assistant",
+    placeholder: "Ask something",
+    recording: "Recording",
+    audioReady: "Audio ready to send",
+    cameraFallback: "If the camera does not open, use the gallery.",
+    audioSent: "Recorded audio",
+    imageSent: "Image sent",
+    analyzingToast: "Analyzing...",
+    loadingTitle: "Smart analysis in progress",
+    doneTitle: "Smart analysis completed",
+    loadingSummary: "Checking symptoms, image, audio, risk area, unit occupancy, and operational capacity.",
+    stepNormalized: "Text, audio, and image normalized by the API",
+    stepRisk: "Regional epidemiological risk checked",
+    stepSelecting: "Selecting responsible unit",
+    stepHypothesis: "Triage hypothesis",
+    waitingAi: "Waiting for AI...",
+    seeRecommendation: "See recommendation",
+    risk: "Risk",
+    aiReport: "AI report",
+    possibleCase: "Possible condition",
+    indicatedUnit: "Recommended unit",
+    wait: "Wait",
+    route: "Route",
+    capacity: "Cap.",
+    samuWarning: "In case of fainting, confusion, purple spots, shortness of breath, or rapid worsening, call SAMU 192.",
+    monitorWarning: "Go to the recommended unit and watch for worsening signs.",
+    ambulance: "Request ambulance",
+    unit: "Unit",
+    ownTransport: "Go on your own",
+    call: "Call",
+    seeRoute: "See route",
+    phoneMissing: "Phone not available",
+    defaultRoute: (unit: HealthUnit) => `If going on your own, follow the route to ${unit.name}. Estimated time: ${unit.routeTime}.`,
+  },
+  ES: {
+    assistant: "Asistente Virtual",
+    placeholder: "Pregunta algo",
+    recording: "Grabando",
+    audioReady: "Audio listo para enviar",
+    cameraFallback: "Si la cámara no abre, usa la galería.",
+    audioSent: "Audio grabado",
+    imageSent: "Imagen enviada",
+    analyzingToast: "Analizando...",
+    loadingTitle: "Análisis inteligente en curso",
+    doneTitle: "Análisis inteligente concluido",
+    loadingSummary: "Cruzando síntomas, imagen, audio, área de riesgo, ocupación de unidades y capacidad operativa.",
+    stepNormalized: "Texto, audio e imagen normalizados por la API",
+    stepRisk: "Riesgo epidemiológico regional verificado",
+    stepSelecting: "Seleccionando unidad responsable",
+    stepHypothesis: "Hipótesis de triaje",
+    waitingAi: "Esperando IA...",
+    seeRecommendation: "Ver recomendación",
+    risk: "Riesgo",
+    aiReport: "Informe de IA",
+    possibleCase: "Posible cuadro",
+    indicatedUnit: "Unidad indicada",
+    wait: "Espera",
+    route: "Ruta",
+    capacity: "Cap.",
+    samuWarning: "En caso de desmayo, confusión, manchas moradas, falta de aire o empeoramiento rápido, llama al SAMU 192.",
+    monitorWarning: "Busca la unidad indicada y observa señales de empeoramiento.",
+    ambulance: "Solicitar ambulancia",
+    unit: "Unidad",
+    ownTransport: "Ir por cuenta propia",
+    call: "Llamar",
+    seeRoute: "Ver ruta",
+    phoneMissing: "Teléfono no informado",
+    defaultRoute: (unit: HealthUnit) => `Para ir por cuenta propia, sigue la ruta hasta ${unit.name}. Tiempo estimado: ${unit.routeTime}.`,
+  },
 };
 
 const fileToAttachment = (file: File, kind: TriageAttachment["kind"]) =>
@@ -234,12 +380,16 @@ function ChatPanel({
   messages,
   setMessages,
   gptHealth,
+  chatLanguage,
+  onLanguageChange,
 }: {
   onClose: () => void;
   onAnalyze: (payload: TriagePayload) => void;
   messages: ChatMessage[];
   setMessages: (messages: ChatMessage[] | ((prev: ChatMessage[]) => ChatMessage[])) => void;
   gptHealth: GptHealth;
+  chatLanguage: ChatLanguage;
+  onLanguageChange: (language: ChatLanguage) => void;
 }) {
   const imageInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
@@ -308,7 +458,7 @@ function ChatPanel({
             },
           ]);
           setIsRecording(false);
-          toast.success("Audio pronto para envio");
+          toast.success(text.audioReady);
         };
         reader.readAsDataURL(blob);
         stream.getTracks().forEach((track) => track.stop());
@@ -327,18 +477,34 @@ function ChatPanel({
     mediaRecorderRef.current?.stop();
   };
 
-  const defaultChatLanguage = (import.meta.env.VITE_CHAT_LANGUAGE || "PT").toUpperCase() as "PT" | "EN" | "ES";
-
   const hasAudio = attachments.some((item) => item.kind === "audio");
   const hasImage = attachments.some((item) => item.kind === "image");
   const photoAttachment = attachments.find((item) => item.kind === "image");
   const canSend = message.trim().length > 0 || attachments.length > 0;
+  const text = uiText[chatLanguage];
   const gptStatusClass = {
     checking: "bg-amber-500",
     online: "bg-emerald-500",
     offline: "bg-red-500",
     "missing-key": "bg-slate-400",
+    "invalid-key": "bg-red-600",
   }[gptHealth.status];
+
+  const sendCurrentMessage = () => {
+    if (!canSend || isRecording) return;
+
+    if (message.trim()) {
+      setMessages((prev) => [...prev, { id: `user-${Date.now()}`, side: "right", text: message }]);
+    }
+    if (attachments.length > 0) {
+      const attachmentText = attachments.map((item) => (item.kind === "audio" ? text.audioSent : text.imageSent)).join(" + ");
+      setMessages((prev) => [...prev, { id: `attachment-${Date.now()}`, side: "right", text: attachmentText }]);
+    }
+    toast(text.analyzingToast, { icon: "⏳" });
+    onAnalyze({ text: message, mode: "auto", attachments, language: chatLanguage });
+    setMessage("");
+    setAttachments([]);
+  };
 
   return (
     <Card className="fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+5.25rem)] z-[9000] mx-auto flex max-h-[72dvh] max-w-4xl flex-col overflow-hidden rounded-[2rem] border-2 bg-card/98 shadow-2xl backdrop-blur md:inset-x-8 md:bottom-8 md:max-h-[62dvh]">
@@ -352,7 +518,7 @@ function ChatPanel({
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
               <span className="inline-flex items-center gap-1.5 rounded-full border bg-background px-2 py-0.5">
                 <span className={`size-2 rounded-full ${gptStatusClass}`} />
-                Assistente Virtual {gptHealth.message}
+                {text.assistant} {gptHealth.message}
               </span>
             </div>
           </div>
@@ -388,15 +554,21 @@ function ChatPanel({
           <textarea
             value={message}
             onChange={(event) => setMessage(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.shiftKey) {
+                event.preventDefault();
+                sendCurrentMessage();
+              }
+            }}
             className="min-h-14 w-full resize-none bg-transparent text-base outline-none placeholder:text-muted-foreground"
-            placeholder="Pergunte alguma coisa"
+            placeholder={text.placeholder}
           />
           {(attachments.length > 0 || isRecording) && (
             <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
               {isRecording && (
                 <Badge variant="destructive" className="gap-1.5">
                   <span className="size-2 animate-pulse rounded-full bg-white" />
-                  Gravando {recordingSeconds}s
+                  {text.recording} {recordingSeconds}s
                 </Badge>
               )}
               {attachments.map((item) => (
@@ -405,7 +577,7 @@ function ChatPanel({
                   {item.name}
                 </Badge>
               ))}
-              {!cameraAvailable && <span>Se a camera nao abrir, use a galeria.</span>}
+              {!cameraAvailable && <span>{text.cameraFallback}</span>}
             </div>
           )}
           {photoAttachment && (
@@ -419,24 +591,25 @@ function ChatPanel({
           <Button size="icon" variant="ghost" className="rounded-full" onClick={() => cameraInputRef.current?.click()}><Camera className="size-5" /></Button>
           <Button size="icon" variant="ghost" className="rounded-full" onClick={() => imageInputRef.current?.click()}><ImagePlus className="size-5" /></Button>
           <Button size="icon" variant="ghost" className="rounded-full" onClick={isRecording ? stopRecording : startRecording}>{isRecording ? <Square className="size-5" /> : <Mic className="size-5" />}</Button>
+          <div className="inline-flex items-center rounded-full border bg-muted p-1" aria-label="Idioma global do chat">
+            <Languages className="mx-2 size-4 text-muted-foreground" />
+            {(["PT", "EN", "ES"] as ChatLanguage[]).map((language) => (
+              <button
+                key={language}
+                type="button"
+                className={`rounded-full px-2.5 py-1 text-xs transition ${chatLanguage === language ? "bg-background text-foreground shadow-sm" : "text-muted-foreground"}`}
+                onClick={() => onLanguageChange(language)}
+              >
+                {language.toLowerCase()}
+              </button>
+            ))}
+          </div>
           <div className="flex-1" />
           <Button
             size="icon"
             className="rounded-full bg-[#0a7f3f] text-white hover:bg-[#0a7f3f]/90"
             disabled={!canSend || isRecording}
-            onClick={() => {
-              if (message.trim()) {
-                setMessages((prev) => [...prev, { id: `user-${Date.now()}`, side: "right", text: message }]);
-              }
-              if (attachments.length > 0) {
-                const attachmentText = attachments.map((item) => (item.kind === "audio" ? "Audio gravado" : "Imagem enviada")).join(" + ");
-                setMessages((prev) => [...prev, { id: `attachment-${Date.now()}`, side: "right", text: attachmentText }]);
-              }
-              toast("Analisando...", { icon: "⏳" });
-              onAnalyze({ text: message, mode: "auto", attachments, language: defaultChatLanguage });
-              setMessage("");
-              setAttachments([]);
-            }}
+            onClick={sendCurrentMessage}
           >
             <Send className="size-4 text-white" />
           </Button>
@@ -457,24 +630,35 @@ function Bubble({ side, children }: { side: "left" | "right"; children: string }
   );
 }
 
-function AnalysisPanel({ loading, result, onDone }: { loading: boolean; result: TriageResult | null; onDone: () => void }) {
+function AnalysisPanel({
+  loading,
+  result,
+  language,
+  onDone,
+}: {
+  loading: boolean;
+  result: TriageResult | null;
+  language: ChatLanguage;
+  onDone: () => void;
+}) {
+  const text = uiText[language];
   return (
     <Card className="fixed left-1/2 top-1/2 z-[9999] w-[min(92vw,420px)] -translate-x-1/2 -translate-y-1/2 rounded-[2rem] border-2 bg-card/95 p-6 text-center shadow-2xl backdrop-blur">
       <div className="mx-auto grid size-20 place-items-center rounded-full bg-accent/10 shadow-[0_0_40px_rgba(91,77,255,0.28)]">
         <Sparkles className="size-9 animate-pulse text-accent" />
       </div>
-      <h2 className="mt-4 text-xl">{loading ? "Análise inteligente em andamento" : "Análise inteligente concluída"}</h2>
+      <h2 className="mt-4 text-xl">{loading ? text.loadingTitle : text.doneTitle}</h2>
       <p className="mt-1 text-sm text-muted-foreground">
-        {result?.summary ?? "Cruzando sintomas, imagem, áudio, área de risco, lotação das unidades e capacidade operacional."}
+        {result?.summary ?? text.loadingSummary}
       </p>
       <div className="mt-5 space-y-3 text-left text-sm">
-        <Step done text="Texto, áudio e imagem normalizados pela API" />
-        <Step done text="Risco epidemiológico regional verificado" />
-        <Step done={!loading} text={result ? `Hipótese de triagem: ${result.possibleProblem}` : "Selecionando unidade responsável"} />
+        <Step done text={text.stepNormalized} />
+        <Step done text={text.stepRisk} />
+        <Step done={!loading} text={result ? `${text.stepHypothesis}: ${result.possibleProblem}` : text.stepSelecting} />
       </div>
       <Progress value={loading ? 78 : 100} className="mt-5 h-2" />
       <Button className="mt-5 w-full rounded-2xl bg-accent hover:bg-accent/90" onClick={onDone} disabled={loading}>
-        {loading ? "Aguardando IA..." : "Ver recomendação"}
+        {loading ? text.waitingAi : text.seeRecommendation}
       </Button>
     </Card>
   );
@@ -492,31 +676,35 @@ function Step({ text, done = false }: { text: string; done?: boolean }) {
 function RecommendationPanel({
   unit,
   result,
+  language,
   onRoute,
   onClose,
 }: {
   unit: HealthUnit;
   result: TriageResult | null;
+  language: ChatLanguage;
   onRoute: () => void;
   onClose: () => void;
 }) {
+  const text = uiText[language];
   const triage = result ?? genericFallbackTriage;
   const ambulancePhone = triage.ambulancePhone || "192";
-  const unitPhone = triage.unitPhone || unit.phone || "Telefone não informado";
+  const unitPhone = triage.unitPhone || unit.phone || text.phoneMissing;
+  const defaultRoute = text.defaultRoute(unit);
   const routeInstruction =
     triage.routeInstruction ||
-    `Para ir por conta própria, siga a rota até ${unit.name}. Tempo estimado: ${unit.routeTime}.`;
+    defaultRoute;
 
   return (
     <Card className="fixed inset-x-3 bottom-24 z-[9999] max-h-[calc(100dvh-7.5rem)] overflow-auto rounded-3xl border-2 bg-card/95 p-4 shadow-2xl backdrop-blur md:left-6 md:right-auto md:w-[390px]">
       <div className="flex items-start justify-between">
-        <Badge className="bg-red-600 text-white hover:bg-red-600">Risco {triage.riskLevel}</Badge>
+        <Badge className="bg-red-600 text-white hover:bg-red-600">{text.risk} {triage.riskLevel}</Badge>
         <Button size="icon" variant="ghost" className="rounded-full" onClick={onClose}><X className="size-5" /></Button>
       </div>
-      <h2 className="mt-3 text-xl leading-tight">Relatorio da IA</h2>
+      <h2 className="mt-3 text-xl leading-tight">{text.aiReport}</h2>
       <p className="mt-1 text-sm text-muted-foreground">{triage.recommendedAction}</p>
       <div className="mt-4 rounded-3xl border bg-background p-4">
-        <p className="text-sm text-muted-foreground">Possivel quadro</p>
+        <p className="text-sm text-muted-foreground">{text.possibleCase}</p>
         <h3 className="text-base">{triage.possibleProblem}</h3>
         <div className="mt-2 flex flex-wrap gap-1.5">
           {triage.redFlags.map((flag) => (
@@ -525,18 +713,18 @@ function RecommendationPanel({
         </div>
       </div>
       <div className="mt-3 rounded-3xl border bg-background p-4">
-        <p className="text-sm text-muted-foreground">Unidade indicada</p>
+        <p className="text-sm text-muted-foreground">{text.indicatedUnit}</p>
         <h3 className="text-lg">{unit.name}</h3>
         <p className="text-sm text-muted-foreground">{unit.specialties.join(" • ")}</p>
         <div className="mt-3 grid grid-cols-3 gap-2">
-          <Metric label="Espera" value={`${unit.waitTime} min`} />
-          <Metric label="Rota" value={unit.routeTime} />
-          <Metric label="Cap." value={`${Math.round((unit.currentOccupancy / unit.capacity) * 100)}%`} />
+          <Metric label={text.wait} value={`${unit.waitTime} min`} />
+          <Metric label={text.route} value={unit.routeTime} />
+          <Metric label={text.capacity} value={`${Math.round((unit.currentOccupancy / unit.capacity) * 100)}%`} />
         </div>
       </div>
       <div className="mt-3 rounded-3xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-700 dark:text-red-200">
         <AlertTriangle className="mr-2 inline size-4" />
-        {triage.shouldCallSamu ? "Em caso de desmaio, confusão mental, manchas roxas, falta de ar ou piora rápida, ligue para o SAMU 192." : "Procure a unidade indicada e acompanhe sinais de piora."}
+        {triage.shouldCallSamu ? text.samuWarning : text.monitorWarning}
       </div>
       <div className="mt-3 grid gap-2">
         <div className="rounded-3xl border bg-background p-3">
@@ -545,9 +733,9 @@ function RecommendationPanel({
               <Phone className="size-5" />
             </div>
             <div>
-              <p className="font-medium">Solicitar ambulância</p>
+              <p className="font-medium">{text.ambulance}</p>
               <p className="text-sm text-muted-foreground">SAMU: {ambulancePhone}</p>
-              <p className="text-sm text-muted-foreground">Unidade: {unitPhone}</p>
+              <p className="text-sm text-muted-foreground">{text.unit}: {unitPhone}</p>
             </div>
           </div>
         </div>
@@ -557,15 +745,15 @@ function RecommendationPanel({
               <Car className="size-5" />
             </div>
             <div>
-              <p className="font-medium">Ir por conta própria</p>
+              <p className="font-medium">{text.ownTransport}</p>
               <p className="text-sm text-muted-foreground">{routeInstruction}</p>
             </div>
           </div>
         </div>
       </div>
       <div className="mt-4 grid grid-cols-2 gap-2">
-        <Button variant="destructive" className="rounded-2xl"><Phone className="mr-2 size-4" />Ligar {ambulancePhone}</Button>
-        <Button className="rounded-2xl bg-accent hover:bg-accent/90" onClick={onRoute}><Navigation className="mr-2 size-4" />Ver rota</Button>
+        <Button variant="destructive" className="rounded-2xl"><Phone className="mr-2 size-4" />{text.call} {ambulancePhone}</Button>
+        <Button className="rounded-2xl bg-accent hover:bg-accent/90" onClick={onRoute}><Navigation className="mr-2 size-4" />{text.seeRoute}</Button>
       </div>
     </Card>
   );
@@ -735,8 +923,14 @@ function RoutesPanel({
 }
 
 export default function App() {
+  const getInitialChatLanguage = (): ChatLanguage => {
+    const value = String(import.meta.env.VITE_CHAT_LANGUAGE || "PT").toUpperCase();
+    return value === "EN" || value === "ES" ? value : "PT";
+  };
+
   const [panel, setPanel] = useState<Panel>(null);
   const [triageMode, setTriageMode] = useState<TriageMode>("text");
+  const [chatLanguage, setChatLanguage] = useState<ChatLanguage>(getInitialChatLanguage);
   const [selectedUnit, setSelectedUnit] = useState<HealthUnit | null>(null);
   const [userLocation, setUserLocation] = useState<UserLocation | null>(null);
   const [triageResult, setTriageResult] = useState<TriageResult | null>(null);
@@ -751,13 +945,38 @@ export default function App() {
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([
     { id: "intro", side: "left", text: "Olá. Sou a IA de triagem do HospMap. Descreva seus sintomas, o que te incomoda ou qualquer informação relevante (ex: 'fui picado por um escorpião', 'febre alta'). Vou analisar e indicar a unidade mais apropriada." },
   ]);
-  const recommendedUnit = useMemo(() => allUnits.find((unit) => unit.id === recommendedUnitId) ?? allUnits[0] ?? healthUnits[0], [allUnits, recommendedUnitId]);
+  const mergeRequiredUnits = (units: HealthUnit[]) => {
+    const requiredNames = ["helvio auto"];
+    const merged = [...units];
+
+    for (const fallbackUnit of healthUnits) {
+      const fallbackName = fallbackUnit.name
+        .normalize("NFD")
+        .replace(/\p{Diacritic}/gu, "")
+        .toLowerCase();
+      const isRequired = requiredNames.some((name) => fallbackName.includes(name));
+      const alreadyPresent = merged.some((unit) => {
+        const unitText = `${unit.id} ${unit.name}`
+          .normalize("NFD")
+          .replace(/\p{Diacritic}/gu, "")
+          .toLowerCase();
+        return unit.id === fallbackUnit.id || requiredNames.some((name) => unitText.includes(name));
+      });
+
+      if (isRequired && !alreadyPresent) merged.push(fallbackUnit);
+    }
+
+    return merged;
+  };
+
+  const displayedUnits = mergeRequiredUnits(allUnits.length > 0 ? allUnits : healthUnits);
+  const recommendedUnit = useMemo(() => displayedUnits.find((unit) => unit.id === recommendedUnitId) ?? displayedUnits[0] ?? healthUnits[0], [displayedUnits, recommendedUnitId]);
   const routeUnit = panel === "route" ? (selectedUnit ?? recommendedUnit) : null;
 
   const applyUnits = (units: HealthUnit[]) => {
     const healthOnly = units.filter((unit) => String(unit.type) !== "Farmácia");
-    setAllUnits(healthOnly.length > 0 ? healthOnly : units);
-    const nextUnits = healthOnly.length > 0 ? healthOnly : units;
+    const nextUnits = mergeRequiredUnits(healthOnly.length > 0 ? healthOnly : units);
+    setAllUnits(nextUnits);
     if (nextUnits.length > 0 && !nextUnits.some((unit) => unit.id === recommendedUnitId)) {
       setRecommendedUnitId(nextUnits.find((unit) => unit.type === "Hospital")?.id ?? nextUnits[0].id);
     }
@@ -770,10 +989,10 @@ export default function App() {
       .then((response) => response.json())
       .then((data) => {
         if (!active) return;
-        const status = data.configured === false ? "missing-key" : data.ok ? "online" : "offline";
+        const status = data.configured === false ? "missing-key" : data.ok ? "online" : data.message === "chave inválida" ? "invalid-key" : "offline";
         setGptHealth({
           status,
-          message: data.configured === false ? "sem chave" : data.ok ? "online" : "offline",
+          message: data.configured === false ? "sem chave" : data.ok ? "online" : data.message || "offline",
         });
       })
       .catch(() => {
@@ -846,6 +1065,7 @@ export default function App() {
     setPanel("analysis");
     setTriageLoading(true);
     setTriageResult(null);
+    const unitsForTriage = displayedUnits;
 
     try {
       const response = await fetch("/api/triage", {
@@ -853,8 +1073,9 @@ export default function App() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...payload,
+          language: chatLanguage,
           location: userLocation,
-          units: allUnits.map(({ id, name, type, status, waitTime, capacity, currentOccupancy, specialties, vaccines, medicines, address, routeTime, city, phone }) => ({
+          units: unitsForTriage.map(({ id, name, type, status, waitTime, capacity, currentOccupancy, specialties, vaccines, medicines, address, routeTime, city, phone }) => ({
             id,
             name,
             type,
@@ -877,15 +1098,15 @@ export default function App() {
 
       const data = await response.json();
       const nextResult = { ...genericFallbackTriage, ...data } as TriageResult;
-      const nextUnit = allUnits.find((unit) => unit.id === nextResult.recommendedUnitId);
+      const nextUnit = unitsForTriage.find((unit) => unit.id === nextResult.recommendedUnitId);
       if (!nextResult.unitPhone && nextUnit?.phone) {
         nextResult.unitPhone = nextUnit.phone;
       }
       setTriageResult(nextResult);
-      setRecommendedUnitId(nextResult.recommendedUnitId || allUnits[0]?.id || genericFallbackTriage.recommendedUnitId);
+      setRecommendedUnitId(nextResult.recommendedUnitId || unitsForTriage[0]?.id || genericFallbackTriage.recommendedUnitId);
     } catch {
-      setTriageResult({ ...genericFallbackTriage, recommendedUnitId: allUnits[0]?.id || genericFallbackTriage.recommendedUnitId });
-      setRecommendedUnitId(allUnits[0]?.id || genericFallbackTriage.recommendedUnitId);
+      setTriageResult({ ...genericFallbackTriage, recommendedUnitId: unitsForTriage[0]?.id || genericFallbackTriage.recommendedUnitId });
+      setRecommendedUnitId(unitsForTriage[0]?.id || genericFallbackTriage.recommendedUnitId);
       toast.error("Usando recomendação local de segurança", {
         description: "A API de IA não respondeu. Mantivemos o fluxo de urgência.",
       });
@@ -907,7 +1128,7 @@ export default function App() {
         />
         <main className="relative h-[calc(100dvh-4rem)]">
           <MapView
-            units={allUnits}
+            units={displayedUnits}
             selectedUnitId={selectedUnit?.id}
             showRouteToId={routeUnit?.id}
             onLocationChange={handleLocationChange}
@@ -942,13 +1163,15 @@ export default function App() {
               messages={chatMessages}
               setMessages={setChatMessages}
               gptHealth={gptHealth}
+              chatLanguage={chatLanguage}
+              onLanguageChange={setChatLanguage}
             />
           )}
-          {panel === "analysis" && <AnalysisPanel loading={triageLoading} result={triageResult} onDone={() => setPanel("recommendation")} />}
-          {panel === "recommendation" && <RecommendationPanel unit={recommendedUnit} result={triageResult} onClose={() => setPanel(null)} onRoute={() => setPanel("route")} />}
+          {panel === "analysis" && <AnalysisPanel loading={triageLoading} result={triageResult} language={chatLanguage} onDone={() => setPanel("recommendation")} />}
+          {panel === "recommendation" && <RecommendationPanel unit={recommendedUnit} result={triageResult} language={chatLanguage} onClose={() => setPanel(null)} onRoute={() => setPanel("route")} />}
           {panel === "route" && (
             <RoutesPanel
-              units={allUnits}
+              units={displayedUnits}
               selectedUnitId={routeUnit?.id}
               userLocation={userLocation}
               onSelectUnit={(unit) => {
