@@ -67,9 +67,10 @@ type TriageResult = {
   unitPhone?: string;
   routeInstruction: string;
   confidence: number;
+  transcription?: string;
 };
 
-type UnitKind = "ubs" | "upa" | "hospital" | "helvio";
+type UnitKind = "ubs" | "upa" | "hospital" | "helvio" | "pam";
 
 const helvioAutoUnit: HealthUnitInput = {
   id: "helvio-auto",
@@ -89,6 +90,24 @@ const helvioAutoUnit: HealthUnitInput = {
   phone: "(82) 3315-6828",
 };
 
+const pamSalgadinhoUnit: HealthUnitInput = {
+  id: "pam-salgadinho-bloco-i",
+  name: "PAM Salgadinho - Bloco I",
+  type: "UBS",
+  status: "normal",
+  waitTime: 28,
+  lat: -9.6658,
+  lng: -35.7357,
+  capacity: 90,
+  currentOccupancy: 42,
+  specialties: ["SAE", "IST", "HIV", "PEP", "PrEP", "Saúde sexual"],
+  vaccines: ["Hepatite B", "HPV"],
+  medicines: ["PEP", "PrEP", "Testes rápidos"],
+  address: "Av. do Ferroviário / R. Mizael Domingues, 241, Centro, Maceió - AL",
+  routeTime: "14 min",
+  phone: "(82) 3312-5290",
+};
+
 const normalize = (value = "") =>
   value
     .normalize("NFD")
@@ -97,7 +116,8 @@ const normalize = (value = "") =>
 
 const ensureReferralUnits = (units: HealthUnitInput[] = []) => {
   const hasHelvio = units.some((unit) => normalize(`${unit.id} ${unit.name}`).includes("helvio"));
-  return hasHelvio ? units : [...units, helvioAutoUnit];
+  const hasPam = units.some((unit) => /pam|salgadinho|bloco i|bloco-i/.test(normalize(`${unit.id} ${unit.name} ${unit.specialties?.join(" ") || ""}`)));
+  return [...units, ...(hasHelvio ? [] : [helvioAutoUnit]), ...(hasPam ? [] : [pamSalgadinhoUnit])];
 };
 
 const attachRecommendedUnit = (result: TriageResult, units: HealthUnitInput[]) => {
@@ -127,6 +147,15 @@ const chooseUnit = (units: HealthUnitInput[], kind: UnitKind) => {
     );
   }
 
+  if (kind === "pam") {
+    return (
+      ordered.find((unit) => /pam|salgadinho|bloco i|bloco-i/.test(normalizedUnitText(unit))) ||
+      ordered.find((unit) => /ist|hiv|pep|prep|saude sexual|sae/.test(normalizedUnitText(unit))) ||
+      ordered.find((unit) => normalize(unit.type).includes("ubs")) ||
+      ordered[0]
+    );
+  }
+
   if (kind === "ubs") {
     return ordered.find((unit) => normalize(unit.type).includes("ubs")) || ordered[0];
   }
@@ -144,7 +173,11 @@ const chooseUnit = (units: HealthUnitInput[], kind: UnitKind) => {
 };
 
 const visualCareKind = (result: TriageResult, evidence = ""): UnitKind | null => {
-  const text = normalize(`${evidence} ${result.summary} ${result.possibleProblem} ${result.recommendedAction} ${result.redFlags.join(" ")}`);
+  const text = normalize(`${evidence} ${result.summary} ${result.possibleProblem} ${result.redFlags.join(" ")}`);
+
+  if (/sexo|sexual|camisinha|preservativo|sem protecao|transei|transa|relacao|relacao sexual|\bist\b|\bdst\b|\bhiv\b|\baids\b|\bpep\b|\bprep\b|gonorreia|sifilis|clamidia|corrimento genital|ferida genital/.test(text)) {
+    return "pam";
+  }
 
   if (/picad|mordid|ferroada|cobra|escorpiao|aranha|lacraia|dengue|zika|chikungunya|malaria|leptospirose|leishmaniose|raiva|infectologia|doenca tropical|doenca infecciosa/.test(text)) {
     return "helvio";
@@ -170,6 +203,7 @@ const alignUnitWithClinicalLevel = (result: TriageResult, units: HealthUnitInput
     upa: `Siga para ${unit.name}; cubra a ferida com pano limpo e evite manipular o local.`,
     hospital: `Siga para ${unit.name} para avaliacao hospitalar e tratamento especializado.`,
     helvio: `Siga para ${unit.name} para avaliacao especializada em infectologia, doencas tropicais ou acidentes com animais.`,
+    pam: `Siga para ${unit.name} para orientacao, testes e avaliacao de PEP/PrEP ou IST.`,
   };
 
   return {
@@ -183,7 +217,7 @@ const alignUnitWithClinicalLevel = (result: TriageResult, units: HealthUnitInput
 
 const withRuleOverrides = (result: TriageResult, units: HealthUnitInput[], evidence = ""): TriageResult => {
   const text = normalize(
-    `${evidence} ${result.summary} ${result.possibleProblem} ${result.recommendedAction} ${result.woundSeverity} ${result.careLevel} ${result.redFlags.join(" ")}`,
+    `${evidence} ${result.summary} ${result.possibleProblem} ${result.woundSeverity} ${result.careLevel} ${result.redFlags.join(" ")}`,
   );
   const strokeLike =
     /pior dor de cabeca da minha vida|pior dor da minha vida|dor de cabeca explosiva|dor de cabeca subita|cefaleia subita|cefaleia explosiva|avc|derrame|boca torta|fala enrolada|fraqueza em um lado|perda de forca/.test(text);
@@ -193,6 +227,15 @@ const withRuleOverrides = (result: TriageResult, units: HealthUnitInput[], evide
     );
   const tropicalLike =
     /doenca tropical|doenca infecciosa|infectologia|dengue|zika|chikungunya|chicungunha|malaria|febre amarela|leptospirose|calazar|leishmaniose|hanseniase|tuberculose|meningite|hepatite|raiva|febre alta com manchas|febre persistente|febre e dor no corpo|febre com sangramento/.test(
+      text,
+    );
+  const dogRabiesLike = /mordid.*cachorr|cachorr.*mordid|cao.*mordid|mordid.*cao|raiva/.test(text);
+  const tetanusLike =
+    /tetano|tétano|pisei.*prego|prego.*pe|prego enferrujado|ferro enferrujado|metal enferrujado|ferida suja|corte sujo|perfurei.*pe|perfuracao.*pe|perfuração.*pe/.test(
+      text,
+    );
+  const sexualExposureLike =
+    /sexo|sexual|camisinha|preservativo|sem protecao|transei|transa|relacao sexual|\bist\b|\bdst\b|\bhiv\b|\baids\b|\bpep\b|\bprep\b|gonorreia|sifilis|clamidia|corrimento genital|ferida genital/.test(
       text,
     );
   const deepWoundLike =
@@ -218,6 +261,72 @@ const withRuleOverrides = (result: TriageResult, units: HealthUnitInput[], evide
       unitPhone: unit?.phone || result.unitPhone,
       routeInstruction: unit ? `Va para ${unit.name} apenas se for seguro ir por conta propria; em sinais neurologicos, priorize SAMU 192.` : result.routeInstruction,
       confidence: Math.max(result.confidence || 0, 0.9),
+    };
+  }
+
+  if (sexualExposureLike) {
+    const unit = chooseUnit(units, "pam");
+    return {
+      ...result,
+      summary: "Com base no relato, ha necessidade de avaliacao para exposicao sexual ou IST.",
+      possibleProblem: "Pode haver risco de IST/HIV, e pode ser necessario avaliar PEP, PrEP, testes rapidos e orientacoes de saude sexual.",
+      riskLevel: "moderado",
+      woundSeverity: "nenhuma",
+      careLevel: "primario",
+      redFlags: ["Exposicao sexual", "Risco de IST", "Avaliacao de PEP se recente"],
+      recommendedAction: unit
+        ? `E recomendado procurar ${unit.name} para testes, orientacao e avaliacao de PEP/PrEP ou IST. Se a exposicao foi recente, procure atendimento o quanto antes.`
+        : "E recomendado procurar o PAM Salgadinho - Bloco I ou servico de referencia em IST para testes, orientacao e avaliacao de PEP/PrEP.",
+      recommendedUnitId: unit?.id || result.recommendedUnitId,
+      shouldCallSamu: false,
+      ambulancePhone: "192",
+      unitPhone: unit?.phone || result.unitPhone,
+      routeInstruction: unit ? `Siga para ${unit.name}; informe quando ocorreu a exposicao e se houve sintomas.` : result.routeInstruction,
+      confidence: Math.max(result.confidence || 0, 0.9),
+    };
+  }
+
+  if (dogRabiesLike) {
+    const unit = chooseUnit(units, "helvio");
+    return {
+      ...result,
+      summary: "Com base no relato, ha mordida de cachorro com risco de raiva e infeccao.",
+      possibleProblem: "Mordida de cachorro pode exigir avaliacao para raiva, limpeza adequada, antibiotico e verificacao de vacinas.",
+      riskLevel: "alto",
+      woundSeverity: "grave",
+      careLevel: "terciario",
+      redFlags: ["Mordida de cachorro", "Risco de raiva", "Risco de infeccao"],
+      recommendedAction: unit
+        ? `E recomendado que va para ${unit.name} para avaliacao de risco de raiva e conduta adequada. Se houver sangramento intenso, falta de ar, desmaio ou piora rapida, chame o SAMU 192.`
+        : "E recomendado procurar HDT/infectologia para avaliacao de risco de raiva e conduta adequada.",
+      recommendedUnitId: unit?.id || result.recommendedUnitId,
+      shouldCallSamu: result.shouldCallSamu,
+      ambulancePhone: "192",
+      unitPhone: unit?.phone || result.unitPhone,
+      routeInstruction: unit ? `Siga para ${unit.name}; lave a mordida com agua e sabao se possivel e leve informacoes sobre o animal.` : result.routeInstruction,
+      confidence: Math.max(result.confidence || 0, 0.9),
+    };
+  }
+
+  if (tetanusLike) {
+    const unit = chooseUnit(units, "ubs");
+    return {
+      ...result,
+      summary: "Com base no relato, ha ferimento com risco de tetano que precisa de avaliacao vacinal.",
+      possibleProblem: "Ferimento por prego, metal enferrujado ou material sujo pode exigir limpeza, curativo e verificacao da vacina contra tetano.",
+      riskLevel: "moderado",
+      woundSeverity: result.woundSeverity === "profunda" ? "profunda" : "moderada",
+      careLevel: "primario",
+      redFlags: ["Risco de tetano", "Ferida perfurante ou suja", "Verificar vacina"],
+      recommendedAction: unit
+        ? `E recomendado procurar ${unit.name} para limpeza, curativo e avaliacao da vacina contra tetano.`
+        : "E recomendado procurar uma UBS/postinho para limpeza, curativo e avaliacao da vacina contra tetano.",
+      recommendedUnitId: unit?.id || result.recommendedUnitId,
+      shouldCallSamu: false,
+      ambulancePhone: "192",
+      unitPhone: unit?.phone || result.unitPhone,
+      routeInstruction: unit ? `Siga para ${unit.name}; lave o local com agua corrente se possivel e nao feche a ferida por conta propria.` : result.routeInstruction,
+      confidence: Math.max(result.confidence || 0, 0.86),
     };
   }
 
@@ -393,7 +502,7 @@ const createOpenAIClient = () =>
   });
 
 const buildSystemInstruction = (responseLanguageName: string) =>
-  `Você é um assistente de triagem em saúde pública no Brasil, integrado ao HospMap. Não faça diagnóstico definitivo. Use a IA para reconhecer padrões no texto, áudio e imagem: sintomas, gravidade provável, sinais de alerta, evidências visuais e grau de ferida. Quando houver imagem, analise obrigatoriamente a imagem enviada e descreva no JSON o que é visualmente provável: arranhão/escoriação, ferida superficial, ferida aberta, corte profundo, sangramento, secreção/pus, vermelhidão ao redor, inchaço, queimadura, mordida/picada ou sinais de infecção. Não responda que falta modelo de visão se uma imagem foi anexada; classifique com incerteza quando necessário e ajuste confidence. Classifique feridas em woundSeverity: nenhuma para ausência de ferida; leve para arranhão, ralado, escoriação ou ferida superficial sem abertura profunda; moderada para ferida aberta pequena, vermelhidão importante, secreção leve ou queimadura limitada; profunda para corte aberto/fundo, bordas separadas, possível necessidade de ponto ou tecido exposto; grave para sangramento intenso, necrose, grande área, queimadura extensa, mordida/picada relevante ou sinais sistêmicos. Classifique o nível de atendimento em careLevel: primario para UBS/postinho/curativo simples; secundario para UPA/urgência/pontos/sutura/observação; terciario para hospital especializado/alta complexidade/acidente ofídico/soro/infectologia/doenças tropicais/UTI. Regra de unidade por imagem: woundSeverity leve + careLevel primario deve indicar UBS/postinho; woundSeverity moderada com sinais de infecção, profunda ou careLevel secundario deve indicar UPA; woundSeverity grave ou careLevel terciario deve indicar hospital especializado. A decisão de unidade deve respeitar as unidades fornecidas e o nível de cuidado. Casos de pior dor de cabeça da vida, dor de cabeça súbita/explosiva, AVC, fraqueza em um lado, fala enrolada, confusão, dor no peito, falta de ar, desmaio ou piora rápida devem indicar UPA/emergência e recomendar SAMU 192. Qualquer picada, mordida ou ferroada, incluindo cobra, escorpião, aranha, lacraia, abelha, marimbondo, mosquito ou carrapato, deve preferir o Hospital Escola Dr. Hélvio Auto. Doenças tropicais ou infecciosas no geral, incluindo dengue, zika, chikungunya, malária, febre amarela, leptospirose, leishmaniose, meningite, hepatite, raiva, febre persistente com manchas ou sangramento, também devem preferir o Hospital Escola Dr. Hélvio Auto. Ferida leve/arranhão/escoriação deve ir para UBS/postinho; ferida profunda/corte fundo/precisa de ponto/sutura/sangramento intenso deve ir para UPA. Responda em ${responseLanguageName}. Responda somente JSON válido com os campos: summary, possibleProblem, riskLevel (baixo|moderado|alto|emergencia), woundSeverity (nenhuma|leve|moderada|profunda|grave), careLevel (primario|secundario|terciario), redFlags array, recommendedAction, recommendedUnitId, shouldCallSamu boolean, ambulancePhone, unitPhone, routeInstruction, confidence number entre 0 e 1.`;
+  `Você é um assistente de triagem em saúde pública no Brasil, integrado ao HospMap. Não faça diagnóstico definitivo. Use a IA para reconhecer padrões no texto, áudio e imagem: sintomas, gravidade provável, sinais de alerta, evidências visuais e grau de ferida. Quando houver imagem, analise obrigatoriamente a imagem enviada e descreva no JSON o que é visualmente provável: arranhão/escoriação, ferida superficial, ferida aberta, corte profundo, sangramento, secreção/pus, vermelhidão ao redor, inchaço, queimadura, mordida/picada ou sinais de infecção. Não responda que falta modelo de visão se uma imagem foi anexada; classifique com incerteza quando necessário e ajuste confidence. Classifique feridas em woundSeverity: nenhuma para ausência de ferida; leve para arranhão, ralado, escoriação ou ferida superficial sem abertura profunda; moderada para ferida aberta pequena, vermelhidão importante, secreção leve ou queimadura limitada; profunda para corte aberto/fundo, bordas separadas, possível necessidade de ponto ou tecido exposto; grave para sangramento intenso, necrose, grande área, queimadura extensa, mordida/picada relevante ou sinais sistêmicos. Classifique o nível de atendimento em careLevel: primario para UBS/postinho/curativo simples; secundario para UPA/urgência/pontos/sutura/observação; terciario para hospital especializado/alta complexidade/acidente ofídico/soro/infectologia/doenças tropicais/UTI. Regra de unidade por imagem: woundSeverity leve + careLevel primario deve indicar UBS/postinho; woundSeverity moderada com sinais de infecção, profunda ou careLevel secundario deve indicar UPA; woundSeverity grave ou careLevel terciario deve indicar hospital especializado. A decisão de unidade deve respeitar as unidades fornecidas e o nível de cuidado. Casos de pior dor de cabeça da vida, dor de cabeça súbita/explosiva, AVC, fraqueza em um lado, fala enrolada, confusão, dor no peito, falta de ar, desmaio ou piora rápida devem indicar UPA/emergência e recomendar SAMU 192. Mordida de cachorro/cão ou suspeita de raiva deve preferir Hospital Escola Dr. Hélvio Auto/HDT para avaliação de raiva e infecção. Ferimento com risco de tétano, como pisar em prego, prego/ferro/metal enferrujado, corte sujo ou ferida perfurante suja, deve indicar UBS/postinho para limpeza, curativo e avaliação vacinal. Sexo sem camisinha, rompimento de preservativo, exposição sexual, risco de IST/HIV, PEP, PrEP, sífilis, gonorreia ou sintomas genitais devem indicar PAM Salgadinho - Bloco I. Qualquer outra picada, mordida ou ferroada, incluindo cobra, escorpião, aranha, lacraia, abelha, marimbondo, mosquito ou carrapato, deve preferir o Hospital Escola Dr. Hélvio Auto. Doenças tropicais ou infecciosas no geral, incluindo dengue, zika, chikungunya, malária, febre amarela, leptospirose, leishmaniose, meningite, hepatite, raiva, febre persistente com manchas ou sangramento, também devem preferir o Hospital Escola Dr. Hélvio Auto. Ferida leve/arranhão/escoriação deve ir para UBS/postinho; ferida profunda/corte fundo/precisa de ponto/sutura/sangramento intenso deve ir para UPA. Responda em ${responseLanguageName}. Responda somente JSON válido com os campos: summary, possibleProblem, riskLevel (baixo|moderado|alto|emergencia), woundSeverity (nenhuma|leve|moderada|profunda|grave), careLevel (primario|secundario|terciario), redFlags array, recommendedAction, recommendedUnitId, shouldCallSamu boolean, ambulancePhone, unitPhone, routeInstruction, confidence number entre 0 e 1.`;
 
 export default async function handler(request: any, response: any) {
   response.setHeader("Cache-Control", "no-store, max-age=0");
@@ -563,6 +672,7 @@ export default async function handler(request: any, response: any) {
       ...merged,
       recommendedUnitId: safeUnitId,
       recommendedUnit,
+      transcription: audioTranscripts.filter(Boolean).join("\n").trim() || undefined,
     });
   } catch (error) {
     if (shouldLogAiError(error)) console.error("triage-api-error", error);

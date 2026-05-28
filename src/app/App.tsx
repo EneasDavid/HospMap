@@ -91,6 +91,8 @@ type UiCopy = {
   assistant: string;
   placeholder: string;
   recording: string;
+  recordAudio: string;
+  attachAudio: string;
   audioReady: string;
   cameraFallback: string;
   audioSent: string;
@@ -130,6 +132,8 @@ const uiText: Record<ChatLanguage, UiCopy> = {
     assistant: "Assistente Virtual",
     placeholder: "Pergunte alguma coisa",
     recording: "Gravando",
+    recordAudio: "Gravar",
+    attachAudio: "Áudio",
     audioReady: "Audio pronto para envio",
     cameraFallback: "Se a camera nao abrir, use a galeria.",
     audioSent: "Audio gravado",
@@ -167,6 +171,8 @@ const uiText: Record<ChatLanguage, UiCopy> = {
     assistant: "Virtual Assistant",
     placeholder: "Ask something",
     recording: "Recording",
+    recordAudio: "Record",
+    attachAudio: "Audio",
     audioReady: "Audio ready to send",
     cameraFallback: "If the camera does not open, use the gallery.",
     audioSent: "Recorded audio",
@@ -204,6 +210,8 @@ const uiText: Record<ChatLanguage, UiCopy> = {
     assistant: "Asistente Virtual",
     placeholder: "Pregunta algo",
     recording: "Grabando",
+    recordAudio: "Grabar",
+    attachAudio: "Audio",
     audioReady: "Audio listo para enviar",
     cameraFallback: "Si la cámara no abre, usa la galería.",
     audioSent: "Audio grabado",
@@ -424,6 +432,7 @@ function ChatPanel({
 }) {
   const imageInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
+  const audioInputRef = useRef<HTMLInputElement | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<BlobPart[]>([]);
   const [message, setMessage] = useState("");
@@ -616,34 +625,49 @@ function ChatPanel({
               <img src={photoAttachment.dataUrl} alt="Imagem anexada para triagem" className="max-h-36 w-full rounded-2xl object-cover" />
             </div>
           )}
-          <div className="mt-3 flex items-center gap-2">
-          <input ref={imageInputRef} type="file" accept="image/*" multiple className="hidden" onChange={(event) => handleFile(event, "image")} />
-          <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(event) => handleFile(event, "image")} />
-          <Button size="icon" variant="ghost" className="rounded-full" onClick={() => cameraInputRef.current?.click()}><Camera className="size-5" /></Button>
-          <Button size="icon" variant="ghost" className="rounded-full" onClick={() => imageInputRef.current?.click()}><ImagePlus className="size-5" /></Button>
-          <Button size="icon" variant="ghost" className="rounded-full" onClick={isRecording ? stopRecording : startRecording}>{isRecording ? <Square className="size-5" /> : <Mic className="size-5" />}</Button>
-          <div className="inline-flex items-center rounded-full border bg-muted p-1" aria-label="Idioma global do chat">
-            <Languages className="mx-2 size-4 text-muted-foreground" />
-            {(["PT", "EN", "ES"] as ChatLanguage[]).map((language) => (
-              <button
-                key={language}
-                type="button"
-                className={`rounded-full px-2.5 py-1 text-xs transition ${chatLanguage === language ? "bg-background text-foreground shadow-sm" : "text-muted-foreground"}`}
-                onClick={() => onLanguageChange(language)}
-              >
-                {language.toLowerCase()}
-              </button>
-            ))}
+          <div className="mt-3 flex items-center justify-between gap-3 rounded-2xl border bg-muted/70 px-3 py-2">
+            <div className="inline-flex items-center gap-2 text-xs text-muted-foreground">
+              <Languages className="size-4" />
+              <span>Idioma</span>
+            </div>
+            <div className="inline-flex rounded-full bg-background p-1 shadow-sm" aria-label="Idioma global do chat">
+              {(["PT", "EN", "ES"] as ChatLanguage[]).map((language) => (
+                <button
+                  key={language}
+                  type="button"
+                  className={`min-w-10 rounded-full px-3 py-1.5 text-xs font-medium transition ${
+                    chatLanguage === language ? "bg-[#075E54] text-white shadow-sm" : "text-muted-foreground hover:text-foreground"
+                  }`}
+                  onClick={() => onLanguageChange(language)}
+                >
+                  {language.toLowerCase()}
+                </button>
+              ))}
+            </div>
           </div>
-          <div className="flex-1" />
-          <Button
-            size="icon"
-            className="rounded-full bg-[#0a7f3f] text-white hover:bg-[#0a7f3f]/90"
-            disabled={!canSend || isRecording}
-            onClick={sendCurrentMessage}
-          >
-            <Send className="size-4 text-white" />
-          </Button>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <input ref={imageInputRef} type="file" accept="image/*" multiple className="hidden" onChange={(event) => handleFile(event, "image")} />
+            <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(event) => handleFile(event, "image")} />
+            <input ref={audioInputRef} type="file" accept="audio/*" className="hidden" onChange={(event) => handleFile(event, "audio")} />
+            <Button size="icon" variant="ghost" className="rounded-full" title="Câmera" onClick={() => cameraInputRef.current?.click()}><Camera className="size-5" /></Button>
+            <Button size="icon" variant="ghost" className="rounded-full" title="Imagem" onClick={() => imageInputRef.current?.click()}><ImagePlus className="size-5" /></Button>
+            <Button variant="secondary" className="h-10 rounded-full px-3 text-xs" title={text.attachAudio} onClick={() => audioInputRef.current?.click()}>
+              <FileAudio className="mr-1.5 size-4" />
+              {text.attachAudio}
+            </Button>
+            <Button variant={isRecording ? "destructive" : "secondary"} className="h-10 rounded-full px-3 text-xs" title={text.recordAudio} onClick={isRecording ? stopRecording : startRecording}>
+              {isRecording ? <Square className="mr-1.5 size-4" /> : <Mic className="mr-1.5 size-4" />}
+              {isRecording ? text.recording : text.recordAudio}
+            </Button>
+            <div className="flex-1" />
+            <Button
+              size="icon"
+              className="rounded-full bg-[#0a7f3f] text-white hover:bg-[#0a7f3f]/90"
+              disabled={!canSend || isRecording}
+              onClick={sendCurrentMessage}
+            >
+              <Send className="size-4 text-white" />
+            </Button>
           </div>
         </div>
       </div>
@@ -965,7 +989,8 @@ function RoutesPanel({
 
 export default function App() {
   const getInitialChatLanguage = (): ChatLanguage => {
-    const value = String(import.meta.env.VITE_CHAT_LANGUAGE || "PT").toUpperCase();
+    const stored = typeof window !== "undefined" ? window.localStorage.getItem("hospmap-chat-language") : null;
+    const value = String(stored || import.meta.env.VITE_CHAT_LANGUAGE || "PT").toUpperCase();
     return value === "EN" || value === "ES" ? value : "PT";
   };
 
@@ -987,7 +1012,7 @@ export default function App() {
     { id: "intro", side: "left", text: "Olá. Sou a IA de triagem do HospMap. Descreva seus sintomas, o que te incomoda ou qualquer informação relevante (ex: 'fui picado por um escorpião', 'febre alta'). Vou analisar e indicar a unidade mais apropriada." },
   ]);
   const mergeRequiredUnits = (units: HealthUnit[]) => {
-    const requiredNames = ["helvio auto"];
+    const requiredNames = ["helvio auto", "pam salgadinho"];
     const merged = [...units];
 
     for (const fallbackUnit of healthUnits) {
@@ -1029,6 +1054,10 @@ export default function App() {
       setRecommendedUnitId(nextUnits.find((unit) => unit.type === "Hospital")?.id ?? nextUnits[0].id);
     }
   };
+
+  useEffect(() => {
+    window.localStorage.setItem("hospmap-chat-language", chatLanguage);
+  }, [chatLanguage]);
 
   useEffect(() => {
     let active = true;
