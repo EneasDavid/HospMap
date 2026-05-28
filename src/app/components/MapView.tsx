@@ -531,14 +531,14 @@ export function MapView({
         </Card>
       )}
 
-      <Button
-        size="sm"
-        variant="secondary"
-        className="absolute bottom-3 left-3 z-[500] rounded-full border bg-card/95 shadow-xl backdrop-blur md:hidden"
-        onClick={() => setLegendOpen((current) => !current)}
-      >
-        Legenda
-      </Button>
+<Button
+  size="sm"
+  variant="secondary"
+  className="absolute bottom-3 left-3 z-[500] rounded-full border !bg-violet-200 hover:!bg-violet-300 text-violet-950 shadow-xl backdrop-blur md:hidden"
+  onClick={() => setLegendOpen((current) => !current)}
+>
+  Legenda
+</Button>
 
       <Card className={`absolute bottom-16 left-3 z-[500] max-w-[calc(100%-1.5rem)] rounded-2xl border bg-card/95 p-3 shadow-xl backdrop-blur md:bottom-4 md:left-4 md:block md:max-w-[calc(100%-260px)] ${legendOpen ? "block" : "hidden"}`}>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">

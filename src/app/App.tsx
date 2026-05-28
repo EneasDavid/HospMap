@@ -840,9 +840,6 @@ export default function App() {
     setTriageMode("auto");
     setSelectedUnit(null);
     setPanel("chat");
-    toast.success("Triagem iniciada", {
-      description: "Texto, áudio, foto e perguntas rápidas disponíveis.",
-    });
   };
 
   const handleAnalyze = async (payload: TriagePayload) => {
