@@ -78,22 +78,60 @@ const fallbackUnits: HealthUnit[] = [
   },
   {
     id: "cnes-helvio-auto",
-    name: "Hospital Escola Dr. Hélvio Auto",
+    name: "Hospital Escola Dr. Hélvio Auto (HEHA/HDT)",
     type: "Hospital",
     status: "normal",
     waitTime: 54,
-    lat: -9.6638,
-    lng: -35.7358,
+    lat: -9.6743469,
+    lng: -35.7586668,
     capacity: 110,
     currentOccupancy: 68,
-    specialties: ["Infectologia", "Acidentes por animais peçonhentos", "Emergência"],
+    specialties: ["Infectologia", "HDT", "HEHA", "Acidentes por animais peçonhentos", "Emergência"],
     vaccines: [],
     medicines: ["Soro antiofídico", "Antibióticos EV", "Analgesia"],
-    address: "Trapiche da Barra, Maceió - AL",
+    address: "R. Dr. Milton Ramires, Trapiche da Barra, Maceió - AL",
     routeTime: "15 min",
-    phone: "(82) 3315-6827",
+    phone: "(82) 3315-6828",
     city: "Maceió",
-    source: "CNES/DATASUS fallback",
+    source: "OpenStreetMap/HospMap fallback",
+  },
+  {
+    id: "cnes-hupaa-ufal",
+    name: "Hospital Universitário Prof. Alberto Antunes (HU/HUPAA)",
+    type: "Hospital",
+    status: "normal",
+    waitTime: 62,
+    lat: -9.5591244,
+    lng: -35.7791339,
+    capacity: 180,
+    currentOccupancy: 112,
+    specialties: ["Hospital Universitário", "HU", "HUPAA", "Alta complexidade", "Clínica médica"],
+    vaccines: [],
+    medicines: ["Hospitalar", "Exames", "Especialidades"],
+    address: "Av. Lourival Melo Mota, Cidade Universitária, Maceió - AL",
+    routeTime: "32 min",
+    phone: "(82) 3202-3800",
+    city: "Maceió",
+    source: "OpenStreetMap/HospMap fallback",
+  },
+  {
+    id: "cnes-hepr",
+    name: "Hospital Escola Portugal Ramalho (HE/HEPR)",
+    type: "Hospital",
+    status: "normal",
+    waitTime: 44,
+    lat: -9.6443155,
+    lng: -35.7399532,
+    capacity: 120,
+    currentOccupancy: 64,
+    specialties: ["Hospital Escola", "HE", "HEPR", "Psiquiatria", "Saúde mental"],
+    vaccines: [],
+    medicines: ["Hospitalar", "Saúde mental"],
+    address: "R. Oldemburgo da Silva Paranhos, Farol, Maceió - AL",
+    routeTime: "18 min",
+    phone: "(82) 3315-2491",
+    city: "Maceió",
+    source: "OpenStreetMap/HospMap fallback",
   },
   {
     id: "cnes-rio-largo",
@@ -154,6 +192,42 @@ const distanceKm = (a: { lat: number; lng: number }, b: { lat: number; lng: numb
   return earthRadius * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
 };
 
+const trackedHospitalAliases = [
+  "helvio auto",
+  "heha",
+  "hdt",
+  "hospital universitario",
+  "hospital universitaria",
+  "hupaa",
+  "hospital professor alberto antunes",
+  "alberto antunes",
+  "portugal ramalho",
+  "hepr",
+];
+
+const trackedMaceioHospitals = fallbackUnits.filter((unit) =>
+  trackedHospitalAliases.some((alias) => normalize(`${unit.id} ${unit.name} ${unit.specialties.join(" ")}`).includes(alias)),
+);
+
+const mergeTrackedHospitals = (units: HealthUnit[], lat?: number, lng?: number, city = "all") => {
+  const shouldTrack =
+    normalize(city).includes("maceio") ||
+    city === "all" ||
+    (Number.isFinite(lat) && Number.isFinite(lng) && distanceKm({ lat: Number(lat), lng: Number(lng) }, { lat: -9.6498, lng: -35.7089 }) <= 90);
+
+  if (!shouldTrack) return units;
+
+  const merged = [...units];
+  for (const hospital of trackedMaceioHospitals) {
+    const alreadyPresent = merged.some((unit) => {
+      const unitText = normalize(`${unit.id} ${unit.name} ${unit.specialties.join(" ")}`);
+      return unit.id === hospital.id || trackedHospitalAliases.some((alias) => unitText.includes(alias) && normalize(`${hospital.id} ${hospital.name} ${hospital.specialties.join(" ")}`).includes(alias));
+    });
+    if (!alreadyPresent) merged.push(hospital);
+  }
+  return merged;
+};
+
 const statusFromIndex = (index: number): HealthUnit["status"] => {
   if (index % 5 === 0) return "lotado";
   if (index % 3 === 0) return "alta-demanda";
@@ -192,6 +266,10 @@ const isPublicHealthUnit = (tags: Record<string, string> = {}) => {
 
   const publicTerms = [
     "sus",
+    "hdt",
+    "heha",
+    "hepr",
+    "hupaa",
     "ubs",
     "upa",
     "unidade basica",
@@ -210,6 +288,12 @@ const isPublicHealthUnit = (tags: Record<string, string> = {}) => {
     "hospital estadual",
     "hospital regional",
     "hospital geral",
+    "hospital escola",
+    "hospital universitario",
+    "hospital universitário",
+    "helvio auto",
+    "alberto antunes",
+    "portugal ramalho",
     "secretaria municipal",
     "prefeitura",
     "municipal",
@@ -346,6 +430,7 @@ export default async function handler(request: any, response: any) {
   }
 
   units = units.filter((unit) => String(unit.type) !== "Farmácia");
+  units = mergeTrackedHospitals(units, lat, lng, String(request.query?.city || "all"));
 
   if (Number.isFinite(lat) && Number.isFinite(lng)) {
     units = units

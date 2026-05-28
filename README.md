@@ -69,13 +69,26 @@ Veja [docs/triagem-e-dados.md](docs/triagem-e-dados.md) para entender de onde v�
 
 1. Importe este repositório/projeto na Vercel.
 2. Use as configurações automáticas do Vite ou mantenha:
-   - Build Command: `npm run build`
+   - Build Command: `npm run ci`
    - Output Directory: `dist`
-3. Adicione `OPENAI_API_KEY` nas variáveis de ambiente da Vercel.
+3. Adicione as variáveis de ambiente na Vercel para Production, Preview e Development.
 4. Publique.
+
+Para Groq online na Vercel, use uma chave real que começa com `gsk_`:
+
+```bash
+OPENAI_API_KEY=gsk_...
+OPENAI_BASE_URL=https://api.groq.com/openai/v1
+OPENAI_TRIAGE_MODEL=llama-3.3-70b-versatile
+OPENAI_VISION_MODEL=llama-4-scout-17b-16e-instruct
+OPENAI_TRANSCRIPTION_MODEL=whisper-large-v3
+AI_PROVIDER=openai
+```
+
+Depois de alterar variáveis na Vercel, faça novo deploy. O `.env` local não é usado automaticamente em produção.
 
 O arquivo `vercel.json` já define o framework Vite, o diretório de saída e fallback para `index.html`.
 
 ## CI/CD
 
-O workflow `.github/workflows/ci-cd.yml` roda `npm ci` e `npm run build` em pull requests e pushes. O deploy de produção fica com a integração nativa da Vercel conectada ao repositório, evitando dois deploys concorrentes.
+Os workflows `.github/workflows/ci.yml` e `.github/workflows/ci-cd.yml` rodam `npm ci`, `npm run typecheck` e `npm run build` em pull requests e pushes. O deploy de produção fica com a integração nativa da Vercel conectada ao repositório, evitando dois deploys concorrentes.

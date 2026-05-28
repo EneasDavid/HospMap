@@ -58,6 +58,7 @@ interface TriageResult {
   redFlags: string[];
   recommendedAction: string;
   recommendedUnitId: string;
+  recommendedUnit?: HealthUnit;
   shouldCallSamu: boolean;
   ambulancePhone?: string;
   unitPhone?: string;
@@ -1010,7 +1011,14 @@ export default function App() {
   };
 
   const displayedUnits = mergeRequiredUnits(allUnits.length > 0 ? allUnits : healthUnits);
-  const recommendedUnit = useMemo(() => displayedUnits.find((unit) => unit.id === recommendedUnitId) ?? displayedUnits[0] ?? healthUnits[0], [displayedUnits, recommendedUnitId]);
+  const recommendedUnit = useMemo(
+    () =>
+      triageResult?.recommendedUnit ??
+      displayedUnits.find((unit) => unit.id === recommendedUnitId) ??
+      displayedUnits[0] ??
+      healthUnits[0],
+    [displayedUnits, recommendedUnitId, triageResult],
+  );
   const routeUnit = panel === "route" ? (selectedUnit ?? recommendedUnit) : null;
 
   const applyUnits = (units: HealthUnit[]) => {
@@ -1115,12 +1123,14 @@ export default function App() {
           ...payload,
           language: chatLanguage,
           location: userLocation,
-          units: unitsForTriage.map(({ id, name, type, status, waitTime, capacity, currentOccupancy, specialties, vaccines, medicines, address, routeTime, city, phone }) => ({
+          units: unitsForTriage.map(({ id, name, type, status, waitTime, lat, lng, capacity, currentOccupancy, specialties, vaccines, medicines, address, routeTime, city, phone }) => ({
             id,
             name,
             type,
             status,
             waitTime,
+            lat,
+            lng,
             capacity,
             currentOccupancy,
             specialties,
@@ -1138,12 +1148,15 @@ export default function App() {
 
       const data = await response.json();
       const nextResult = { ...genericFallbackTriage, ...data } as TriageResult;
-      const nextUnit = unitsForTriage.find((unit) => unit.id === nextResult.recommendedUnitId);
+      const nextUnit = unitsForTriage.find((unit) => unit.id === nextResult.recommendedUnitId) ?? nextResult.recommendedUnit;
       if (!nextResult.unitPhone && nextUnit?.phone) {
         nextResult.unitPhone = nextUnit.phone;
       }
+      if (nextResult.recommendedUnit && !unitsForTriage.some((unit) => unit.id === nextResult.recommendedUnit?.id)) {
+        setAllUnits((current) => mergeRequiredUnits([...current, nextResult.recommendedUnit as HealthUnit]));
+      }
       setTriageResult(nextResult);
-      setRecommendedUnitId(nextResult.recommendedUnitId || unitsForTriage[0]?.id || genericFallbackTriage.recommendedUnitId);
+      setRecommendedUnitId(nextResult.recommendedUnit?.id || nextResult.recommendedUnitId || unitsForTriage[0]?.id || genericFallbackTriage.recommendedUnitId);
     } catch {
       setTriageResult({ ...genericFallbackTriage, recommendedUnitId: unitsForTriage[0]?.id || genericFallbackTriage.recommendedUnitId });
       setRecommendedUnitId(unitsForTriage[0]?.id || genericFallbackTriage.recommendedUnitId);

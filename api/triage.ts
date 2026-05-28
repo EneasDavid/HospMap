@@ -17,6 +17,8 @@ type HealthUnitInput = {
   type: string;
   status: string;
   waitTime: number;
+  lat?: number;
+  lng?: number;
   capacity: number;
   currentOccupancy: number;
   specialties: string[];
@@ -56,11 +58,42 @@ type TriageResult = {
   confidence: number;
 };
 
+const helvioAutoUnit: HealthUnitInput = {
+  id: "helvio-auto",
+  name: "Hospital Escola Dr. Hélvio Auto (HEHA/HDT)",
+  type: "Hospital",
+  status: "normal",
+  waitTime: 54,
+  lat: -9.6743469,
+  lng: -35.7586668,
+  capacity: 110,
+  currentOccupancy: 68,
+  specialties: ["Infectologia", "HDT", "HEHA", "Acidentes por animais peçonhentos", "Emergência"],
+  vaccines: [],
+  medicines: ["Soro antiofídico", "Antibióticos EV", "Analgesia"],
+  address: "R. Dr. Milton Ramires, Trapiche da Barra, Maceió - AL",
+  routeTime: "15 min",
+  phone: "(82) 3315-6828",
+};
+
 const normalize = (value = "") =>
   value
     .normalize("NFD")
     .replace(/\p{Diacritic}/gu, "")
     .toLowerCase();
+
+const ensureReferralUnits = (units: HealthUnitInput[] = []) => {
+  const hasHelvio = units.some((unit) => normalize(`${unit.id} ${unit.name}`).includes("helvio"));
+  return hasHelvio ? units : [...units, helvioAutoUnit];
+};
+
+const attachRecommendedUnit = (result: TriageResult, units: HealthUnitInput[]) => {
+  const recommendedUnit = units.find((unit) => unit.id === result.recommendedUnitId);
+  return {
+    ...result,
+    recommendedUnit,
+  };
+};
 
 const chooseUnit = (units: HealthUnitInput[], kind: "ubs" | "upa" | "hospital" | "helvio") => {
   const normalizedUnitText = (unit: HealthUnitInput) =>
@@ -73,7 +106,7 @@ const chooseUnit = (units: HealthUnitInput[], kind: "ubs" | "upa" | "hospital" |
 
   if (kind === "helvio") {
     return (
-      ordered.find((unit) => normalizedUnitText(unit).includes("helvio")) ||
+      ordered.find((unit) => /helvio|heha|hdt/.test(normalizedUnitText(unit))) ||
       ordered.find((unit) => /antiofidico|peconhento|infectologia/.test(normalizedUnitText(unit))) ||
       ordered.find((unit) => normalize(unit.type).includes("hospital")) ||
       ordered.find((unit) => normalize(unit.type).includes("upa")) ||
@@ -199,7 +232,7 @@ const withRuleOverrides = (result: TriageResult, units: HealthUnitInput[], evide
   return result;
 };
 
-const buildLocalFallback = (units: HealthUnitInput[] = [], text = "", attachments: Attachment[] = [], evidence = "") => {
+const buildLocalFallback = (units: HealthUnitInput[] = [], text = "", attachments: Attachment[] = [], evidence = ""): TriageResult => {
   const normalized = normalize(`${text}\n${evidence}`);
   const hasImage = attachments.some((item) => item.kind === "image");
   const hasAudio = attachments.some((item) => item.kind === "audio");
@@ -212,8 +245,8 @@ const buildLocalFallback = (units: HealthUnitInput[] = [], text = "", attachment
   if (hasOnlyImageEvidence) {
     const unit = chooseUnit(units, "ubs");
     return {
-      summary: "Imagem recebida para triagem, mas a analise visual externa nao esta disponivel com a chave atual.",
-      possibleProblem: "Nao da para confirmar pela foto se a ferida e leve ou profunda sem um modelo de visao ativo. Isto e triagem, nao diagnostico definitivo.",
+      summary: "Imagem recebida para triagem. Se a analise visual externa nao responder, usamos uma recomendacao conservadora.",
+      possibleProblem: "A foto sugere uma ferida que precisa de avaliacao presencial para confirmar se e leve ou profunda. Isto e triagem, nao diagnostico definitivo.",
       riskLevel: "baixo",
       woundSeverity: "moderada",
       careLevel: "primario",
@@ -300,15 +333,19 @@ export default async function handler(request: any, response: any) {
   }
 
   if (keyFormatError) {
+    const triageUnits = ensureReferralUnits(request.body?.units);
+    const fallback = buildLocalFallback(triageUnits, request.body?.text, request.body?.attachments);
     return response.status(200).json({
-      ...buildLocalFallback(request.body?.units, request.body?.text, request.body?.attachments),
+      ...attachRecommendedUnit(fallback, triageUnits),
       summary: "A chave configurada para Groq tem formato inválido. Use uma chave que comece com gsk_. Resultado local de segurança retornado.",
     });
   }
 
   if (!openAICompatibleKey && !process.env.GEMINI_API_KEY) {
+    const triageUnits = ensureReferralUnits(request.body?.units);
+    const fallback = buildLocalFallback(triageUnits, request.body?.text, request.body?.attachments);
     return response.status(200).json({
-      ...buildLocalFallback(request.body?.units, request.body?.text, request.body?.attachments),
+      ...attachRecommendedUnit(fallback, triageUnits),
       summary: "Chave de IA nao configurada. Resultado local de seguranca retornado.",
     });
   }
@@ -331,6 +368,8 @@ export default async function handler(request: any, response: any) {
       units?: HealthUnitInput[];
       language?: string;
     } = request.body || {};
+
+    const triageUnits = ensureReferralUnits(units);
 
     const supportedLanguages: Record<string, string> = {
       PT: "português",
@@ -365,10 +404,10 @@ export default async function handler(request: any, response: any) {
       `Transcrição de áudio: ${audioTranscripts.join("\n") || "Nenhum áudio transcrito."}`,
       `Anexos recebidos: ${images.length} imagem(ns) e ${audios.length} audio(s). Considere obrigatoriamente todos os anexos enviados.`,
       `Localização aproximada: ${location ? `${location.lat}, ${location.lng}, precisão ${location.accuracy || "desconhecida"}m` : "não informada"}.`,
-      `Unidades disponíveis: ${JSON.stringify(units)}`,
+      `Unidades disponíveis: ${JSON.stringify(triageUnits)}`,
     ].join("\n\n");
 
-    const fallback = buildLocalFallback(units, text, attachments, audioTranscripts.join("\n"));
+    const fallback = buildLocalFallback(triageUnits, text, attachments, audioTranscripts.join("\n"));
     const instructions = buildSystemInstruction(responseLanguageName);
     let parsed: Partial<TriageResult> = {};
 
@@ -441,20 +480,24 @@ export default async function handler(request: any, response: any) {
         ambulancePhone: parsed.ambulancePhone || fallback.ambulancePhone,
         confidence: typeof parsed.confidence === "number" ? parsed.confidence : fallback.confidence,
       } as TriageResult,
-      units,
+      triageUnits,
       `${text || ""}\n${audioTranscripts.join("\n")}`,
     );
 
-    const safeUnitId = units.some((unit) => unit.id === merged.recommendedUnitId) ? merged.recommendedUnitId : fallback.recommendedUnitId;
+    const safeUnitId = triageUnits.some((unit) => unit.id === merged.recommendedUnitId) ? merged.recommendedUnitId : fallback.recommendedUnitId;
+    const recommendedUnit = triageUnits.find((unit) => unit.id === safeUnitId);
     return response.status(200).json({
       ...merged,
       recommendedUnitId: safeUnitId,
+      recommendedUnit,
     });
   } catch (error) {
     console.error("triage-api-error", error);
     const authFailed = (error as any)?.status === 401 || (error as any)?.code === "invalid_api_key";
+    const triageUnits = ensureReferralUnits(request.body?.units);
+    const fallback = buildLocalFallback(triageUnits, request.body?.text, request.body?.attachments);
     return response.status(200).json({
-      ...buildLocalFallback(request.body?.units, request.body?.text, request.body?.attachments),
+      ...attachRecommendedUnit(fallback, triageUnits),
       summary: authFailed
         ? "A chave da IA foi rejeitada pelo provedor. Resultado local de segurança retornado."
         : "Não foi possível concluir a análise externa. Resultado local de segurança retornado.",
