@@ -2,6 +2,7 @@ import { ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
+  Car,
   Camera,
   CheckCircle2,
   FileAudio,
@@ -54,6 +55,9 @@ interface TriageResult {
   recommendedAction: string;
   recommendedUnitId: string;
   shouldCallSamu: boolean;
+  ambulancePhone?: string;
+  unitPhone?: string;
+  routeInstruction?: string;
   confidence: number;
 }
 
@@ -65,6 +69,9 @@ const fallbackTriage: TriageResult = {
   recommendedAction: "Procure atendimento de urgência imediatamente. Se houver piora rápida, confusão mental, manchas roxas ou desmaio, acione o SAMU 192.",
   recommendedUnitId: "hge",
   shouldCallSamu: true,
+  ambulancePhone: "192",
+  unitPhone: "(82) 3315-3200",
+  routeInstruction: "Se for por conta própria, siga pela rota mais rápida até a emergência indicada e evite dirigir se houver tontura, confusão mental ou piora rápida.",
   confidence: 0.78,
 };
 
@@ -504,6 +511,11 @@ function RecommendationPanel({
   onClose: () => void;
 }) {
   const triage = result ?? fallbackTriage;
+  const ambulancePhone = triage.ambulancePhone || "192";
+  const unitPhone = triage.unitPhone || unit.phone || "Telefone não informado";
+  const routeInstruction =
+    triage.routeInstruction ||
+    `Para ir por conta própria, siga a rota até ${unit.name}. Tempo estimado: ${unit.routeTime}.`;
 
   return (
     <Card className="fixed inset-x-3 bottom-24 z-40 max-h-[calc(100dvh-7.5rem)] overflow-auto rounded-3xl border-2 bg-card/95 p-4 shadow-2xl backdrop-blur md:left-6 md:right-auto md:w-[390px]">
@@ -536,9 +548,34 @@ function RecommendationPanel({
         <AlertTriangle className="mr-2 inline size-4" />
         {triage.shouldCallSamu ? "Em caso de desmaio, confusão mental, manchas roxas, falta de ar ou piora rápida, ligue para o SAMU 192." : "Procure a unidade indicada e acompanhe sinais de piora."}
       </div>
+      <div className="mt-3 grid gap-2">
+        <div className="rounded-3xl border bg-background p-3">
+          <div className="flex items-start gap-3">
+            <div className="grid size-10 shrink-0 place-items-center rounded-full bg-red-500/15 text-red-600">
+              <Phone className="size-5" />
+            </div>
+            <div>
+              <p className="font-medium">Solicitar ambulância</p>
+              <p className="text-sm text-muted-foreground">SAMU: {ambulancePhone}</p>
+              <p className="text-sm text-muted-foreground">Unidade: {unitPhone}</p>
+            </div>
+          </div>
+        </div>
+        <div className="rounded-3xl border bg-background p-3">
+          <div className="flex items-start gap-3">
+            <div className="grid size-10 shrink-0 place-items-center rounded-full bg-accent/10 text-accent">
+              <Car className="size-5" />
+            </div>
+            <div>
+              <p className="font-medium">Ir por conta própria</p>
+              <p className="text-sm text-muted-foreground">{routeInstruction}</p>
+            </div>
+          </div>
+        </div>
+      </div>
       <div className="mt-4 grid grid-cols-2 gap-2">
-        <Button variant="destructive" className="rounded-2xl"><Phone className="mr-2 size-4" />SAMU 192</Button>
-        <Button className="rounded-2xl bg-accent hover:bg-accent/90" onClick={onRoute}><Navigation className="mr-2 size-4" />Rota UPA</Button>
+        <Button variant="destructive" className="rounded-2xl"><Phone className="mr-2 size-4" />Ligar {ambulancePhone}</Button>
+        <Button className="rounded-2xl bg-accent hover:bg-accent/90" onClick={onRoute}><Navigation className="mr-2 size-4" />Ver rota</Button>
       </div>
     </Card>
   );
@@ -679,7 +716,7 @@ export default function App() {
         body: JSON.stringify({
           ...payload,
           location: userLocation,
-          units: allUnits.map(({ id, name, type, status, waitTime, capacity, currentOccupancy, specialties, vaccines, medicines, address, routeTime, city }) => ({
+          units: allUnits.map(({ id, name, type, status, waitTime, capacity, currentOccupancy, specialties, vaccines, medicines, address, routeTime, city, phone }) => ({
             id,
             name,
             type,
@@ -693,6 +730,7 @@ export default function App() {
             address,
             routeTime,
             city,
+            phone,
           })),
         }),
       });
@@ -701,6 +739,10 @@ export default function App() {
 
       const data = await response.json();
       const nextResult = { ...fallbackTriage, ...data } as TriageResult;
+      const nextUnit = allUnits.find((unit) => unit.id === nextResult.recommendedUnitId);
+      if (!nextResult.unitPhone && nextUnit?.phone) {
+        nextResult.unitPhone = nextUnit.phone;
+      }
       setTriageResult(nextResult);
       setRecommendedUnitId(nextResult.recommendedUnitId || "hge");
     } catch {

@@ -13,6 +13,7 @@ type HealthUnit = {
   medicines: string[];
   address: string;
   routeTime: string;
+  phone?: string;
   city: string;
   source: string;
 };
@@ -33,6 +34,7 @@ const fallbackUnits: HealthUnit[] = [
     medicines: ["Farmácia básica"],
     address: "Jacintinho, Maceió - AL",
     routeTime: "11 min",
+    phone: "(82) 3312-5400",
     city: "Maceió",
     source: "CNES/DATASUS fallback",
   },
@@ -51,6 +53,7 @@ const fallbackUnits: HealthUnit[] = [
     medicines: ["Urgência"],
     address: "Benedito Bentes, Maceió - AL",
     routeTime: "24 min",
+    phone: "(82) 3312-5900",
     city: "Maceió",
     source: "CNES/DATASUS fallback",
   },
@@ -69,6 +72,7 @@ const fallbackUnits: HealthUnit[] = [
     medicines: ["Hospitalar"],
     address: "Trapiche da Barra, Maceió - AL",
     routeTime: "16 min",
+    phone: "(82) 3315-3200",
     city: "Maceió",
     source: "CNES/DATASUS fallback",
   },
@@ -87,6 +91,7 @@ const fallbackUnits: HealthUnit[] = [
     medicines: ["Hospitalar"],
     address: "Rio Largo - AL",
     routeTime: "36 min",
+    phone: "(82) 3261-1400",
     city: "Rio Largo",
     source: "CNES/DATASUS fallback",
   },
@@ -105,6 +110,7 @@ const fallbackUnits: HealthUnit[] = [
     medicines: ["Urgência"],
     address: "Marechal Deodoro - AL",
     routeTime: "42 min",
+    phone: "(82) 3260-1200",
     city: "Marechal Deodoro",
     source: "CNES/DATASUS fallback",
   },

@@ -151,8 +151,23 @@
     font-family: inherit;
   }
 
-  .dark .leaflet-tile {
-    filter: invert(1) hue-rotate(180deg) saturate(0.7) brightness(0.72) contrast(1.08);
+  .dark .leaflet-container {
+    background: #070b14;
+  }
+
+  .dark .hospmap-map-tiles {
+    filter: invert(1) hue-rotate(180deg) saturate(0.45) brightness(0.58) contrast(1.22);
+  }
+
+  .dark .leaflet-pane.leaflet-tile-pane::after {
+    position: absolute;
+    inset: 0;
+    z-index: 500;
+    pointer-events: none;
+    background:
+      linear-gradient(180deg, rgba(7, 11, 20, 0.32), rgba(7, 11, 20, 0.18) 45%, rgba(7, 11, 20, 0.48)),
+      radial-gradient(circle at 70% 20%, rgba(91, 77, 255, 0.16), transparent 34%);
+    content: "";
   }
 
   .leaflet-control-attribution,

@@ -31,6 +31,7 @@ export interface HealthUnit {
   medicines: string[];
   address: string;
   routeTime: string;
+  phone?: string;
   city?: string;
   source?: string;
 }
@@ -57,6 +58,7 @@ export const healthUnits: HealthUnit[] = [
     medicines: ["Dipirona", "Losartana", "Metformina"],
     address: "R. Afonso Pena, Jacintinho",
     routeTime: "11 min",
+    phone: "(82) 3312-5400",
     city: "Maceió",
     source: "HospMap",
   },
@@ -75,6 +77,7 @@ export const healthUnits: HealthUnit[] = [
     medicines: ["Antitérmicos", "Soro", "Antibióticos"],
     address: "Av. Cachoeira do Meirim, Benedito Bentes",
     routeTime: "24 min",
+    phone: "(82) 3312-5900",
     city: "Maceió",
     source: "HospMap",
   },
@@ -93,6 +96,7 @@ export const healthUnits: HealthUnit[] = [
     medicines: ["Antibióticos EV", "Soro", "Analgesia"],
     address: "Av. Siqueira Campos, Trapiche da Barra",
     routeTime: "16 min",
+    phone: "(82) 3315-3200",
     city: "Maceió",
     source: "HospMap",
   },
@@ -111,6 +115,7 @@ export const healthUnits: HealthUnit[] = [
     medicines: ["Soro", "Antitérmicos"],
     address: "Trapiche da Barra, Maceió",
     routeTime: "18 min",
+    phone: "(82) 3312-5900",
     city: "Maceió",
     source: "HospMap",
   },
@@ -129,6 +134,7 @@ export const healthUnits: HealthUnit[] = [
     medicines: ["Atenolol", "Sinvastatina", "Insulinas"],
     address: "Centro, Maceió",
     routeTime: "9 min",
+    phone: "(82) 3312-5300",
     city: "Maceió",
     source: "HospMap",
   },
@@ -147,6 +153,7 @@ export const healthUnits: HealthUnit[] = [
     medicines: ["Paracetamol", "Sais de reidratação"],
     address: "Ponta Verde, Maceió",
     routeTime: "13 min",
+    phone: "(82) 3312-5400",
     city: "Maceió",
     source: "HospMap",
   },
@@ -165,6 +172,7 @@ export const healthUnits: HealthUnit[] = [
     medicines: ["Atendimento móvel"],
     address: "Farol, Maceió",
     routeTime: "Emergência",
+    phone: "192",
     city: "Maceió",
     source: "HospMap",
   },
@@ -250,6 +258,7 @@ export function MapView({
   const mapEl = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const layersRef = useRef<L.LayerGroup | null>(null);
+  const tileRef = useRef<L.TileLayer | null>(null);
   const routeRef = useRef<L.Polyline | null>(null);
   const [userLocation, setUserLocation] = useState<UserLocation | null>(null);
   const [locationStatus, setLocationStatus] = useState<"idle" | "asking" | "allowed" | "denied">("idle");
@@ -304,14 +313,16 @@ export function MapView({
     }).setView(maceioCenter, 13);
 
     L.control.zoom({ position: "bottomleft" }).addTo(map);
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    const tileLayer = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+      className: "hospmap-map-tiles",
     }).addTo(map);
 
     const layerGroup = L.layerGroup().addTo(map);
     mapRef.current = map;
     layersRef.current = layerGroup;
+    tileRef.current = tileLayer;
 
     const resizeMap = () => map.invalidateSize({ animate: false });
     requestAnimationFrame(resizeMap);
@@ -330,6 +341,7 @@ export function MapView({
       map.remove();
       mapRef.current = null;
       layersRef.current = null;
+      tileRef.current = null;
     };
   }, [onLocationChange]);
 

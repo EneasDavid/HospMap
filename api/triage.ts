@@ -20,6 +20,7 @@ type HealthUnitInput = {
   medicines: string[];
   address: string;
   routeTime: string;
+  phone?: string;
 };
 
 const triageModel = process.env.OPENAI_TRIAGE_MODEL || "gpt-4o-mini";
@@ -34,6 +35,10 @@ const fallback = {
     "Procure atendimento de urgência imediatamente. Se houver piora rápida, confusão mental, manchas roxas ou desmaio, acione o SAMU 192.",
   recommendedUnitId: "hge",
   shouldCallSamu: true,
+  ambulancePhone: "192",
+  unitPhone: "(82) 3315-3200",
+  routeInstruction:
+    "Se for por conta própria, siga pela rota mais rápida até a emergência indicada e evite dirigir se houver tontura, confusão mental ou piora rápida.",
   confidence: 0.72,
 };
 
@@ -123,7 +128,7 @@ export default async function handler(request: any, response: any) {
     const aiResponse = await client.responses.create({
       model: triageModel,
       instructions:
-        "Você é um assistente de triagem em saúde pública no Brasil, integrado ao HospMap. Não faça diagnóstico definitivo. Analise texto, transcrição de áudio e imagens anexadas para estimar risco, sinais de alerta e unidade de atendimento mais adequada entre as unidades fornecidas, inclusive fora da cidade atual quando for mais adequado. Em sinais graves, recomende SAMU 192. Responda somente JSON válido com os campos: summary, possibleProblem, riskLevel (baixo|moderado|alto|emergencia), redFlags array, recommendedAction, recommendedUnitId, shouldCallSamu boolean, confidence number entre 0 e 1.",
+        "Você é um assistente de triagem em saúde pública no Brasil, integrado ao HospMap. Não faça diagnóstico definitivo. Analise texto, transcrição de áudio e imagens anexadas para estimar risco, sinais de alerta e unidade de atendimento mais adequada entre as unidades fornecidas, inclusive fora da cidade atual quando for mais adequado. Em sinais graves, recomende SAMU 192. Inclua também telefone para ambulância, telefone da unidade quando existir e orientação de rota caso a pessoa vá por conta própria. Responda somente JSON válido com os campos: summary, possibleProblem, riskLevel (baixo|moderado|alto|emergencia), redFlags array, recommendedAction, recommendedUnitId, shouldCallSamu boolean, ambulancePhone, unitPhone, routeInstruction, confidence number entre 0 e 1.",
       input: [
         {
           role: "user",
