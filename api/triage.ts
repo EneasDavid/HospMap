@@ -1,3 +1,6 @@
+/// <reference types="node" />
+import process from "process";
+import { Buffer } from "buffer";
 import OpenAI, { toFile } from "openai";
 
 type Attachment = {
