@@ -1,7 +1,7 @@
 type HealthUnit = {
   id: string;
   name: string;
-  type: "UBS" | "UPA" | "Hospital" | "Farmácia" | "Emergência";
+  type: "UBS" | "UPA" | "Hospital" | "Emergência";
   status: "normal" | "alta-demanda" | "lotado";
   waitTime: number;
   lat: number;
@@ -148,14 +148,12 @@ const waitFromStatus = (status: HealthUnit["status"], distance: number) => {
 
 const typeFromTags = (tags: Record<string, string> = {}): HealthUnit["type"] => {
   const text = normalize(`${tags.amenity || ""} ${tags.healthcare || ""} ${tags.name || ""}`);
-  if (text.includes("pharmacy") || text.includes("farmacia")) return "Farmácia";
   if (text.includes("clinic") || text.includes("centre") || text.includes("posto") || text.includes("ubs")) return "UBS";
   if (text.includes("emergency") || text.includes("pronto")) return "Emergência";
   return text.includes("upa") ? "UPA" : "Hospital";
 };
 
 const servicesFromType = (type: HealthUnit["type"]) => {
-  if (type === "Farmácia") return ["Medicamentos", "Orientacao farmaceutica"];
   if (type === "UBS") return ["Atencao primaria", "Enfermagem", "Vacinacao"];
   if (type === "UPA") return ["Urgencia", "Observacao", "Estabilizacao"];
   if (type === "Emergência") return ["Emergencia", "Regulacao", "Suporte imediato"];
@@ -166,9 +164,9 @@ const fetchOpenStreetMapUnits = async (lat: number, lng: number): Promise<Health
   const query = `
     [out:json][timeout:12];
     (
-      node(around:25000,${lat},${lng})["amenity"~"hospital|clinic|doctors|pharmacy"];
-      way(around:25000,${lat},${lng})["amenity"~"hospital|clinic|doctors|pharmacy"];
-      relation(around:25000,${lat},${lng})["amenity"~"hospital|clinic|doctors|pharmacy"];
+      node(around:25000,${lat},${lng})["amenity"~"hospital|clinic|doctors"];
+      way(around:25000,${lat},${lng})["amenity"~"hospital|clinic|doctors"];
+      relation(around:25000,${lat},${lng})["amenity"~"hospital|clinic|doctors"];
       node(around:25000,${lat},${lng})["healthcare"];
       way(around:25000,${lat},${lng})["healthcare"];
       relation(around:25000,${lat},${lng})["healthcare"];
@@ -196,6 +194,7 @@ const fetchOpenStreetMapUnits = async (lat: number, lng: number): Promise<Health
 
       const tags = item.tags || {};
       const type = typeFromTags(tags);
+      if (normalize(`${tags.amenity || ""} ${tags.healthcare || ""}`).includes("pharmacy")) return null;
       const distance = distanceKm({ lat, lng }, { lat: itemLat, lng: itemLng });
       const status = statusFromIndex(index);
       const specialties = servicesFromType(type);
@@ -212,7 +211,7 @@ const fetchOpenStreetMapUnits = async (lat: number, lng: number): Promise<Health
         currentOccupancy: status === "normal" ? 22 : status === "alta-demanda" ? 58 : 76,
         specialties,
         vaccines: type === "UBS" ? ["Calendario vacinal"] : [],
-        medicines: type === "Farmácia" ? ["Medicamentos essenciais"] : type === "Hospital" ? ["Medicacao hospitalar"] : ["Farmacia basica"],
+        medicines: type === "Hospital" ? ["Medicacao hospitalar"] : ["Farmacia basica"],
         address: [tags["addr:street"], tags["addr:housenumber"], tags["addr:city"]].filter(Boolean).join(", ") || "Endereco nao informado",
         routeTime: `${Math.max(3, Math.round(distance * 3))} min`,
         phone: tags.phone || tags["contact:phone"],
@@ -267,9 +266,11 @@ export default async function handler(request: any, response: any) {
   if (units.length === 0) {
     units = fallbackUnits.filter((unit) => {
     const sameCity = normalize(unit.city) === city;
-    return Number.isFinite(lat) && Number.isFinite(lng) ? true : sameCity || includeNearby;
+    return String(unit.type) !== "Farmácia" && (Number.isFinite(lat) && Number.isFinite(lng) ? true : sameCity || includeNearby);
     });
   }
+
+  units = units.filter((unit) => String(unit.type) !== "Farmácia");
 
   if (Number.isFinite(lat) && Number.isFinite(lng)) {
     units = units

@@ -54,13 +54,17 @@ const buildLocalFallback = (units: HealthUnitInput[] = [], text = "", attachment
 
   const unit = rankedUnits[0];
   return {
-    summary: "Analise local aplicada porque a IA externa nao respondeu ou nao esta configurada.",
-    possibleProblem: isEmergency ? "Sinais que podem exigir atendimento de urgencia." : "Queixa de saude a ser avaliada por atendimento presencial.",
+    summary: `Com base no ${hasImage ? "texto/imagem" : hasAudio ? "texto/audio" : "texto"} enviado, ha uma queixa que precisa de avaliacao presencial.`,
+    possibleProblem: isEmergency
+      ? "O quadro pode envolver sinais de urgencia, como falta de ar, dor no peito, desmaio ou sangramento."
+      : "O quadro informado nao permite diagnostico definitivo, mas sugere necessidade de avaliacao clinica.",
     riskLevel: isEmergency ? "alto" : "moderado",
     redFlags: isEmergency ? ["Falta de ar", "Dor no peito", "Desmaio", "Sangramento intenso"] : ["Piora rapida", "Dor intensa", "Febre persistente"],
     recommendedAction: isEmergency
       ? "Procure urgencia imediatamente. Se houver risco imediato, acione o SAMU 192."
-      : "Procure a unidade indicada para avaliacao. Se houver piora rapida ou sintomas graves, acione o SAMU 192.",
+      : unit
+        ? `E recomendado ir para ${unit.name}, pois ela atende ${unit.specialties.join(", ") || unit.type}. Se houver piora rapida ou sintomas graves, acione o SAMU 192.`
+        : "Procure a unidade indicada para avaliacao. Se houver piora rapida ou sintomas graves, acione o SAMU 192.",
     recommendedUnitId: unit?.id || "",
     shouldCallSamu: isEmergency,
     ambulancePhone: "192",
@@ -157,7 +161,7 @@ export default async function handler(request: any, response: any) {
     const aiResponse = await client.responses.create({
       model: triageModel,
       instructions:
-        "VocÃª Ã© um assistente de triagem em saÃºde pÃºblica no Brasil, integrado ao HospMap. NÃ£o faÃ§a diagnÃ³stico definitivo. Analise obrigatoriamente todo o texto, a transcriÃ§Ã£o de Ã¡udio e cada imagem anexada para estimar risco, sinais de alerta e unidade de atendimento mais adequada entre as unidades fornecidas. NÃ£o presuma uma doenÃ§a fixa: decida pelo conteÃºdo recebido e pelos serviÃ§os/capacidade das unidades. Em sinais graves, recomende SAMU 192. Inclua tambÃ©m telefone para ambulÃ¢ncia, telefone da unidade quando existir e orientaÃ§Ã£o de rota caso a pessoa vÃ¡ por conta prÃ³pria. Responda somente JSON vÃ¡lido com os campos: summary, possibleProblem, riskLevel (baixo|moderado|alto|emergencia), redFlags array, recommendedAction, recommendedUnitId, shouldCallSamu boolean, ambulancePhone, unitPhone, routeInstruction, confidence number entre 0 e 1.",
+        "VocÃª Ã© um assistente de triagem em saÃºde pÃºblica no Brasil, integrado ao HospMap. NÃ£o faÃ§a diagnÃ³stico definitivo. Analise obrigatoriamente todo o texto, a transcriÃ§Ã£o de Ã¡udio e cada imagem anexada para estimar risco, sinais de alerta e unidade de atendimento mais adequada entre as unidades fornecidas. NÃ£o presuma uma doenÃ§a fixa: decida pelo conteÃºdo recebido e pelos serviÃ§os/capacidade das unidades. Escreva o summary em linguagem direta, comeÃ§ando com 'Com base no texto/audio/imagem enviado...' quando houver anexos. Escreva possibleProblem como 'voce pode estar com...' ou 'o quadro sugere...', sempre deixando claro que e uma hipotese de triagem, nao diagnostico. Escreva recommendedAction como 'e recomendado que va para [nome da unidade] para tratar/avaliar', justificando pelo servico da unidade. Em sinais graves, recomende SAMU 192. Inclua tambÃ©m telefone para ambulÃ¢ncia, telefone da unidade quando existir e orientaÃ§Ã£o de rota caso a pessoa vÃ¡ por conta prÃ³pria. Responda somente JSON vÃ¡lido com os campos: summary, possibleProblem, riskLevel (baixo|moderado|alto|emergencia), redFlags array, recommendedAction, recommendedUnitId, shouldCallSamu boolean, ambulancePhone, unitPhone, routeInstruction, confidence number entre 0 e 1.",
       input: [
         {
           role: "user",

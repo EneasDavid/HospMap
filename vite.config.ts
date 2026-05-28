@@ -25,6 +25,7 @@ function localApi() {
       const routes: Record<string, string> = {
         '/api/gpt-health': path.resolve(__dirname, 'api/gpt-health.ts'),
         '/api/health-units': path.resolve(__dirname, 'api/health-units.ts'),
+        '/api/place-search': path.resolve(__dirname, 'api/place-search.ts'),
         '/api/triage': path.resolve(__dirname, 'api/triage.ts'),
       }
 

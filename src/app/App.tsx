@@ -1,4 +1,4 @@
-﻿import { ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
+﻿import { ChangeEvent, FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   Car,
@@ -10,6 +10,7 @@ import {
   Mic,
   Navigation,
   Phone,
+  Search,
   Send,
   ShieldAlert,
   Signal,
@@ -66,11 +67,11 @@ interface GptHealth {
 }
 
 const genericFallbackTriage: TriageResult = {
-  summary: "Triagem local de seguranca baseada no relato e nos anexos enviados.",
-  possibleProblem: "Queixa de saude ainda sem classificacao definitiva.",
+  summary: "Com base no relato e nos anexos enviados, ha uma queixa que precisa de avaliacao presencial.",
+  possibleProblem: "Voce pode estar com um quadro que precisa de avaliacao clinica. Esta e uma hipotese de triagem, nao um diagnostico definitivo.",
   riskLevel: "moderado",
   redFlags: ["Dor intensa", "Falta de ar", "Desmaio", "Piora rapida"],
-  recommendedAction: "Procure a unidade mais adequada e acompanhe sinais de piora. Em falta de ar, desmaio, confusao, dor forte no peito, sangramento intenso ou piora rapida, acione o SAMU 192.",
+  recommendedAction: "E recomendado que va para a unidade indicada para avaliar e tratar o quadro. Em falta de ar, desmaio, confusao, dor forte no peito, sangramento intenso ou piora rapida, acione o SAMU 192.",
   recommendedUnitId: "cnes-hge",
   shouldCallSamu: false,
   ambulancePhone: "192",
@@ -111,6 +112,13 @@ const fetchHealthUnits = async (location?: UserLocation | null) => {
   return response.json();
 };
 
+const searchPlace = async (query: string) => {
+  const response = await fetch(`/api/place-search?q=${encodeURIComponent(query)}`);
+  if (!response.ok) throw new Error("Falha na busca local");
+  const data = await response.json();
+  return data.places?.[0] as { label: string; lat: number; lng: number } | undefined;
+};
+
 const distanceKm = (a: UserLocation, b: Pick<HealthUnit, "lat" | "lng">) => {
   const earthRadius = 6371;
   const dLat = ((b.lat - a.lat) * Math.PI) / 180;
@@ -122,6 +130,14 @@ const distanceKm = (a: UserLocation, b: Pick<HealthUnit, "lat" | "lng">) => {
     Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
   return earthRadius * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
 };
+
+const googleMapsUrl = (unit: HealthUnit, location: UserLocation | null) => {
+  const destination = `${unit.lat},${unit.lng}`;
+  const origin = location ? `&origin=${location.lat},${location.lng}` : "";
+  return `https://www.google.com/maps/dir/?api=1${origin}&destination=${destination}&travelmode=driving`;
+};
+
+const wazeUrl = (unit: HealthUnit) => `https://waze.com/ul?ll=${unit.lat},${unit.lng}&navigate=yes`;
 
 const triageQuestions = [
   "Quando os sintomas comecaram e o que piora ou melhora?",
@@ -141,12 +157,6 @@ const alertItems = [
     area: "Unidades basicas proximas",
     level: "vacina",
     text: "Confira a unidade basica mais proxima e leve documento, cartao SUS e caderneta de vacinacao.",
-  },
-  {
-    title: "AtualizaÃ§Ã£o de medicamentos",
-    area: "FarmÃ¡cia Popular Centro",
-    level: "info",
-    text: "ReposiÃ§Ã£o de medicamentos para hipertensÃ£o e diabetes confirmada nesta manhÃ£.",
   },
 ];
 
@@ -515,10 +525,10 @@ function RecommendationPanel({
         <Badge className="bg-red-600 text-white hover:bg-red-600">Risco {triage.riskLevel}</Badge>
         <Button size="icon" variant="ghost" className="rounded-full" onClick={onClose}><X className="size-5" /></Button>
       </div>
-      <h2 className="mt-3 text-xl leading-tight">RecomendaÃ§Ã£o automÃ¡tica</h2>
+      <h2 className="mt-3 text-xl leading-tight">Relatorio da IA</h2>
       <p className="mt-1 text-sm text-muted-foreground">{triage.recommendedAction}</p>
       <div className="mt-4 rounded-3xl border bg-background p-4">
-        <p className="text-sm text-muted-foreground">HipÃ³tese de triagem</p>
+        <p className="text-sm text-muted-foreground">Possivel quadro</p>
         <h3 className="text-base">{triage.possibleProblem}</h3>
         <div className="mt-2 flex flex-wrap gap-1.5">
           {triage.redFlags.map((flag) => (
@@ -644,25 +654,29 @@ function RoutesPanel({
       return distanceKm(userLocation, a) - distanceKm(userLocation, b);
     })
     .slice(0, 20);
+  const selectedRouteUnit = selectedUnitId ? units.find((unit) => unit.id === selectedUnitId) : null;
+  const visibleRouteUnits = selectedRouteUnit ? [selectedRouteUnit] : routeUnits;
 
   return (
     <Card className="fixed inset-x-3 bottom-24 z-[9999] max-h-[calc(100dvh-7.5rem)] overflow-auto rounded-3xl border-2 bg-card/95 p-4 shadow-2xl backdrop-blur md:left-6 md:right-auto md:w-[430px]">
       <div className="flex items-start justify-between">
         <div>
-          <Badge className="mb-2 bg-accent text-white hover:bg-accent">Rotas disponiveis</Badge>
-          <h2 className="text-lg leading-tight">Unidades proximas</h2>
-          <p className="text-sm text-muted-foreground">Compare hospitais, UPAs, UBS e farmacias carregadas no mapa.</p>
+          <Badge className="mb-2 bg-accent text-white hover:bg-accent">Rota ativa</Badge>
+          <h2 className="text-lg leading-tight">{selectedRouteUnit ? selectedRouteUnit.name : "Unidades próximas"}</h2>
+          <p className="text-sm text-muted-foreground">
+            {selectedRouteUnit ? "Rota até a unidade selecionada." : "Compare hospitais, UPAs e UBS carregadas no mapa."}
+          </p>
         </div>
         <Button size="icon" variant="ghost" className="rounded-full" onClick={onClose}><X className="size-5" /></Button>
       </div>
       <div className="mt-4 space-y-2 text-sm">
-        {routeUnits.map((unit, index) => (
-          <button
+        {visibleRouteUnits.map((unit, index) => (
+          <div
             key={unit.id}
-            className={`w-full rounded-2xl border p-3 text-left transition hover:bg-muted ${unit.id === selectedUnitId ? "border-accent bg-accent/10" : "bg-background"}`}
-            onClick={() => onSelectUnit(unit)}
+            className={`rounded-2xl border p-3 transition ${unit.id === selectedUnitId ? "border-accent bg-accent/10" : "bg-background"}`}
           >
-            <div className="flex items-start gap-3">
+            <button className="w-full text-left" onClick={() => onSelectUnit(unit)}>
+              <div className="flex items-start gap-3">
               <span className="grid size-7 shrink-0 place-items-center rounded-full bg-accent text-xs text-white">{index + 1}</span>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
@@ -675,8 +689,25 @@ function RoutesPanel({
                 </p>
                 <p className="mt-1 text-xs">{unit.specialties.join(", ") || "Atendimento em saude"}</p>
               </div>
+              </div>
+            </button>
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <Button
+                variant="secondary"
+                className="rounded-2xl"
+                onClick={() => window.open(googleMapsUrl(unit, userLocation), "_blank", "noopener,noreferrer")}
+              >
+                Google Maps
+              </Button>
+              <Button
+                variant="secondary"
+                className="rounded-2xl"
+                onClick={() => window.open(wazeUrl(unit), "_blank", "noopener,noreferrer")}
+              >
+                Waze
+              </Button>
             </div>
-          </button>
+          </div>
         ))}
       </div>
     </Card>
@@ -694,11 +725,23 @@ export default function App() {
   const [unreadAlerts, setUnreadAlerts] = useState(alertItems.length);
   const [recommendedUnitId, setRecommendedUnitId] = useState("cnes-hge");
   const [allUnits, setAllUnits] = useState<HealthUnit[]>(healthUnits);
+  const [locationQuery, setLocationQuery] = useState("");
+  const [searchedLocation, setSearchedLocation] = useState<UserLocation | null>(null);
+  const [locationSearchLoading, setLocationSearchLoading] = useState(false);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([
     { id: "intro", side: "left", text: "OlÃ¡. Sou a IA de triagem do HospMap. Descreva seus sintomas, o que te incomoda ou qualquer informaÃ§Ã£o relevante (ex: 'fui picado por um escorpiÃ£o', 'febre alta'). Vou analisar e indicar a unidade mais apropriada." },
   ]);
   const recommendedUnit = useMemo(() => allUnits.find((unit) => unit.id === recommendedUnitId) ?? allUnits[0] ?? healthUnits[0], [allUnits, recommendedUnitId]);
   const routeUnit = panel === "route" ? (selectedUnit ?? recommendedUnit) : null;
+
+  const applyUnits = (units: HealthUnit[]) => {
+    const healthOnly = units.filter((unit) => String(unit.type) !== "Farmácia");
+    setAllUnits(healthOnly.length > 0 ? healthOnly : units);
+    const nextUnits = healthOnly.length > 0 ? healthOnly : units;
+    if (nextUnits.length > 0 && !nextUnits.some((unit) => unit.id === recommendedUnitId)) {
+      setRecommendedUnitId(nextUnits.find((unit) => unit.type === "Hospital")?.id ?? nextUnits[0].id);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -728,10 +771,7 @@ export default function App() {
     fetchHealthUnits()
       .then((data) => {
         if (!active || !Array.isArray(data.units) || data.units.length === 0) return;
-        setAllUnits(data.units);
-        if (!data.units.some((unit: HealthUnit) => unit.id === recommendedUnitId)) {
-          setRecommendedUnitId(data.units.find((unit: HealthUnit) => unit.type === "Hospital")?.id ?? data.units[0].id);
-        }
+        applyUnits(data.units);
       })
       .catch(() => {
         toast.error("NÃ£o foi possÃ­vel atualizar unidades do CNES", {
@@ -749,13 +789,48 @@ export default function App() {
     fetchHealthUnits(location)
       .then((data) => {
         if (!Array.isArray(data.units) || data.units.length === 0) return;
-        setAllUnits(data.units);
+        applyUnits(data.units);
       })
       .catch(() => {
         toast.error("NÃ£o foi possÃ­vel atualizar unidades pela localizaÃ§Ã£o", {
           description: "Mantivemos unidades pÃºblicas prÃ³ximas cadastradas.",
         });
       });
+  };
+
+  const handleLocationSearch = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const query = locationQuery.trim();
+    if (!query) return;
+
+    setLocationSearchLoading(true);
+    try {
+      const place = await searchPlace(query);
+      if (!place) {
+        toast.error("Localidade nao encontrada");
+        return;
+      }
+
+      const nextLocation = { lat: place.lat, lng: place.lng };
+      setSearchedLocation(nextLocation);
+      setUserLocation(nextLocation);
+      setSelectedUnit(null);
+      const data = await fetchHealthUnits(nextLocation);
+      if (Array.isArray(data.units) && data.units.length > 0) {
+        applyUnits(data.units);
+        toast.success("Unidades locais carregadas", {
+          description: place.label,
+        });
+      } else {
+        toast.error("Nenhuma unidade local encontrada", {
+          description: "Tente uma cidade, bairro ou endereco proximo.",
+        });
+      }
+    } catch {
+      toast.error("Nao foi possivel buscar essa localidade");
+    } finally {
+      setLocationSearchLoading(false);
+    }
   };
 
   const handleStartTriage = (_mode: TriageMode = "auto") => {
@@ -835,6 +910,7 @@ export default function App() {
             units={allUnits}
             selectedUnitId={selectedUnit?.id}
             showRouteToId={routeUnit?.id}
+            focusLocation={searchedLocation}
             onLocationChange={handleLocationChange}
             onLocationError={() => {
               toast.error("LocalizaÃ§Ã£o indisponÃ­vel", {
@@ -846,6 +922,22 @@ export default function App() {
               setPanel(null);
             }}
           />
+
+          <form
+            className="absolute left-3 top-3 z-[650] flex w-[min(520px,calc(100%-5.5rem))] items-center gap-2 rounded-2xl border bg-card/95 p-2 shadow-xl backdrop-blur md:left-4 md:top-4"
+            onSubmit={handleLocationSearch}
+          >
+            <Search className="ml-2 size-5 shrink-0 text-accent" />
+            <input
+              value={locationQuery}
+              onChange={(event) => setLocationQuery(event.target.value)}
+              className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+              placeholder="Buscar cidade, bairro ou endereco"
+            />
+            <Button size="sm" className="rounded-xl" disabled={locationSearchLoading}>
+              {locationSearchLoading ? "Buscando" : "Buscar"}
+            </Button>
+          </form>
 
 
           {panel === "alerts" && <AlertsPanel onClose={() => setPanel(null)} onOpenChat={() => handleStartTriage("quick")} />}
@@ -902,5 +994,6 @@ export default function App() {
     </ThemeProvider>
   );
 }
+
 
 
