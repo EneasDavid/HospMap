@@ -110,6 +110,46 @@ const alertItems = [
   },
 ];
 
+function NotificationDock({ onOpenAlerts }: { onOpenAlerts: () => void }) {
+  return (
+    <div className="pointer-events-none absolute left-3 right-3 top-3 z-[800] md:left-6 md:right-auto md:w-[410px]">
+      <div className="pointer-events-auto space-y-2">
+        <button
+          className="w-full rounded-3xl border border-red-500/25 bg-card/95 p-3 text-left shadow-2xl backdrop-blur transition-transform hover:scale-[1.01]"
+          onClick={onOpenAlerts}
+        >
+          <div className="flex items-start gap-3">
+            <div className="grid size-10 shrink-0 place-items-center rounded-full bg-red-500/15 text-red-600">
+              <ShieldAlert className="size-5" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <p className="truncate font-medium">Alerta epidemiológico</p>
+                <Badge variant="destructive" className="rounded-full">alto</Badge>
+              </div>
+              <p className="mt-0.5 text-sm text-muted-foreground">Risco de meningite em Jacintinho, Farol e entorno.</p>
+            </div>
+          </div>
+        </button>
+        <button
+          className="hidden w-full rounded-3xl border border-[#003B8E]/15 bg-card/95 p-3 text-left shadow-xl backdrop-blur md:block"
+          onClick={onOpenAlerts}
+        >
+          <div className="flex items-start gap-3">
+            <div className="grid size-10 shrink-0 place-items-center rounded-full bg-[#003B8E]/10 text-[#003B8E] dark:text-blue-200">
+              <Syringe className="size-5" />
+            </div>
+            <div>
+              <p className="font-medium">Vacinação disponível</p>
+              <p className="mt-0.5 text-sm text-muted-foreground">Doses de meningocócica C em UBS selecionadas.</p>
+            </div>
+          </div>
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function UnitBottomSheet({
   unit,
   onClose,
@@ -174,7 +214,7 @@ function OnboardingPanel({ onClose }: { onClose: () => void }) {
     <Card className="fixed inset-x-3 top-20 z-40 max-h-[calc(100dvh-6rem)] overflow-auto rounded-3xl border-2 bg-card/95 p-4 shadow-2xl backdrop-blur md:left-6 md:right-auto md:w-[360px]">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <Badge className="mb-2 bg-accent text-white hover:bg-accent">Meu SUS Digital</Badge>
+          <Badge className="mb-2 bg-accent text-white hover:bg-accent">HospMap</Badge>
           <h2 className="text-lg leading-tight">Triagem inteligente com mapa em primeiro lugar</h2>
           <p className="mt-1 text-sm text-muted-foreground">Veja lotação, vacinas, medicamentos, risco epidemiológico e rota antes de iniciar atendimento.</p>
         </div>
@@ -329,7 +369,7 @@ function ChatPanel({
       </div>
 
       <div className="flex-1 space-y-3 overflow-auto bg-[#eef5f1] p-4 dark:bg-[#071019]">
-        <Bubble side="left">Olá. Sou a IA de triagem integrada ao Meu SUS Digital. Posso avaliar risco e indicar a unidade responsável.</Bubble>
+        <Bubble side="left">Olá. Sou a IA de triagem do HospMap. Posso avaliar risco e indicar a unidade responsável.</Bubble>
         {mode === "text" && <Bubble side="right">{message}</Bubble>}
         {mode === "audio" && <Bubble side="right">{hasAudio ? `Áudio gravado com ${recordingSeconds || "alguns"} segundos.` : "Quero relatar meus sintomas por áudio."}</Bubble>}
         {mode === "photo" && <Bubble side="right">{hasImage ? "Foto anexada para avaliação visual." : "Quero enviar uma foto para ajudar na triagem."}</Bubble>}
@@ -591,8 +631,32 @@ export default function App() {
   const [triageResult, setTriageResult] = useState<TriageResult | null>(null);
   const [triageLoading, setTriageLoading] = useState(false);
   const [recommendedUnitId, setRecommendedUnitId] = useState("hge");
-  const recommendedUnit = useMemo(() => healthUnits.find((unit) => unit.id === recommendedUnitId) ?? healthUnits[0], [recommendedUnitId]);
+  const [allUnits, setAllUnits] = useState<HealthUnit[]>(healthUnits);
+  const recommendedUnit = useMemo(() => allUnits.find((unit) => unit.id === recommendedUnitId) ?? allUnits[0] ?? healthUnits[0], [allUnits, recommendedUnitId]);
   const routeUnit = panel === "route" ? recommendedUnit : null;
+
+  useEffect(() => {
+    let active = true;
+
+    fetch("/api/health-units?city=Maceio&uf=AL&nearby=true")
+      .then((response) => response.json())
+      .then((data) => {
+        if (!active || !Array.isArray(data.units) || data.units.length === 0) return;
+        setAllUnits(data.units);
+        if (!data.units.some((unit: HealthUnit) => unit.id === recommendedUnitId)) {
+          setRecommendedUnitId(data.units.find((unit: HealthUnit) => unit.type === "Hospital")?.id ?? data.units[0].id);
+        }
+      })
+      .catch(() => {
+        toast.error("Não foi possível atualizar unidades do CNES", {
+          description: "Usando base local do HospMap.",
+        });
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleStartTriage = (mode: TriageMode) => {
     setTriageMode(mode);
@@ -615,7 +679,7 @@ export default function App() {
         body: JSON.stringify({
           ...payload,
           location: userLocation,
-          units: healthUnits.map(({ id, name, type, status, waitTime, capacity, currentOccupancy, specialties, vaccines, medicines, address, routeTime }) => ({
+          units: allUnits.map(({ id, name, type, status, waitTime, capacity, currentOccupancy, specialties, vaccines, medicines, address, routeTime, city }) => ({
             id,
             name,
             type,
@@ -628,6 +692,7 @@ export default function App() {
             medicines,
             address,
             routeTime,
+            city,
           })),
         }),
       });
@@ -655,6 +720,7 @@ export default function App() {
         <Header onAlertsClick={() => setPanel(panel === "alerts" ? null : "alerts")} alertCount={5} />
         <main className="relative h-[calc(100dvh-4rem)]">
           <MapView
+            units={allUnits}
             selectedUnitId={selectedUnit?.id}
             showRouteToId={routeUnit?.id}
             onLocationChange={setUserLocation}
@@ -663,6 +729,10 @@ export default function App() {
               setPanel(null);
             }}
           />
+
+          {panel === null && !selectedUnit && (
+            <NotificationDock onOpenAlerts={() => setPanel("alerts")} />
+          )}
 
           {panel === null && !selectedUnit && (
             <div className="pointer-events-none absolute left-3 right-20 top-16 z-30 flex gap-2 overflow-x-auto pb-2 md:left-auto md:right-5 md:top-20 md:w-[420px]">

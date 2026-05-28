@@ -123,7 +123,7 @@ export default async function handler(request: any, response: any) {
     const aiResponse = await client.responses.create({
       model: triageModel,
       instructions:
-        "Você é um assistente de triagem em saúde pública no Brasil, integrado ao Meu SUS Digital. Não faça diagnóstico definitivo. Analise texto, transcrição de áudio e imagens anexadas para estimar risco, sinais de alerta e unidade de atendimento mais adequada entre as unidades fornecidas. Em sinais graves, recomende SAMU 192. Responda somente JSON válido com os campos: summary, possibleProblem, riskLevel (baixo|moderado|alto|emergencia), redFlags array, recommendedAction, recommendedUnitId, shouldCallSamu boolean, confidence number entre 0 e 1.",
+        "Você é um assistente de triagem em saúde pública no Brasil, integrado ao HospMap. Não faça diagnóstico definitivo. Analise texto, transcrição de áudio e imagens anexadas para estimar risco, sinais de alerta e unidade de atendimento mais adequada entre as unidades fornecidas, inclusive fora da cidade atual quando for mais adequado. Em sinais graves, recomende SAMU 192. Responda somente JSON válido com os campos: summary, possibleProblem, riskLevel (baixo|moderado|alto|emergencia), redFlags array, recommendedAction, recommendedUnitId, shouldCallSamu boolean, confidence number entre 0 e 1.",
       input: [
         {
           role: "user",

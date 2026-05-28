@@ -1,6 +1,6 @@
-# MapHosp SUS
+# HospMap
 
-Site mobile-first de triagem inteligente em saúde para Maceió - AL, inspirado no Meu SUS Digital.
+Site mobile-first de triagem inteligente em saúde com mapa de unidades públicas, alertas regionais e recomendação de atendimento.
 
 ## Rodar localmente
 

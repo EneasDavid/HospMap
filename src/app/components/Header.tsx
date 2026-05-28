@@ -30,7 +30,7 @@ export function Header({ onAlertsClick, alertCount = 0 }: HeaderProps) {
             </svg>
           </div>
           <div>
-            <h1 className="font-medium leading-tight text-base">Meu SUS Digital</h1>
+            <h1 className="font-medium leading-tight text-base">HospMap</h1>
             <p className="text-xs text-muted-foreground">Triagem Inteligente</p>
           </div>
         </div>

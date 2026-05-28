@@ -31,6 +31,8 @@ export interface HealthUnit {
   medicines: string[];
   address: string;
   routeTime: string;
+  city?: string;
+  source?: string;
 }
 
 export interface UserLocation {
@@ -55,6 +57,8 @@ export const healthUnits: HealthUnit[] = [
     medicines: ["Dipirona", "Losartana", "Metformina"],
     address: "R. Afonso Pena, Jacintinho",
     routeTime: "11 min",
+    city: "Maceió",
+    source: "HospMap",
   },
   {
     id: "upa-benedito",
@@ -71,6 +75,8 @@ export const healthUnits: HealthUnit[] = [
     medicines: ["Antitérmicos", "Soro", "Antibióticos"],
     address: "Av. Cachoeira do Meirim, Benedito Bentes",
     routeTime: "24 min",
+    city: "Maceió",
+    source: "HospMap",
   },
   {
     id: "hge",
@@ -87,6 +93,8 @@ export const healthUnits: HealthUnit[] = [
     medicines: ["Antibióticos EV", "Soro", "Analgesia"],
     address: "Av. Siqueira Campos, Trapiche da Barra",
     routeTime: "16 min",
+    city: "Maceió",
+    source: "HospMap",
   },
   {
     id: "upa-trapiche",
@@ -103,6 +111,8 @@ export const healthUnits: HealthUnit[] = [
     medicines: ["Soro", "Antitérmicos"],
     address: "Trapiche da Barra, Maceió",
     routeTime: "18 min",
+    city: "Maceió",
+    source: "HospMap",
   },
   {
     id: "farmacia-centro",
@@ -119,6 +129,8 @@ export const healthUnits: HealthUnit[] = [
     medicines: ["Atenolol", "Sinvastatina", "Insulinas"],
     address: "Centro, Maceió",
     routeTime: "9 min",
+    city: "Maceió",
+    source: "HospMap",
   },
   {
     id: "ubs-ponta-verde",
@@ -135,6 +147,8 @@ export const healthUnits: HealthUnit[] = [
     medicines: ["Paracetamol", "Sais de reidratação"],
     address: "Ponta Verde, Maceió",
     routeTime: "13 min",
+    city: "Maceió",
+    source: "HospMap",
   },
   {
     id: "samu-farol",
@@ -151,11 +165,13 @@ export const healthUnits: HealthUnit[] = [
     medicines: ["Atendimento móvel"],
     address: "Farol, Maceió",
     routeTime: "Emergência",
+    city: "Maceió",
+    source: "HospMap",
   },
 ];
 
 const maceioCenter: L.LatLngExpression = [-9.6498, -35.7089];
-const cookieName = "maphosp_location";
+const cookieName = "hospmap_location";
 
 const getStatusColor = (status: HealthUnit["status"]) => {
   if (status === "normal") return "#22c55e";
@@ -215,6 +231,7 @@ const readLocationCookie = (): UserLocation | null => {
 };
 
 interface MapViewProps {
+  units?: HealthUnit[];
   onSelectUnit?: (unit: HealthUnit) => void;
   onLocationChange?: (location: UserLocation) => void;
   selectedUnitId?: string;
@@ -223,6 +240,7 @@ interface MapViewProps {
 }
 
 export function MapView({
+  units = healthUnits,
   onSelectUnit,
   onLocationChange,
   selectedUnitId,
@@ -236,8 +254,9 @@ export function MapView({
   const [userLocation, setUserLocation] = useState<UserLocation | null>(null);
   const [locationStatus, setLocationStatus] = useState<"idle" | "asking" | "allowed" | "denied">("idle");
   const [showConsent, setShowConsent] = useState(() => !readLocationCookie());
+  const [legendOpen, setLegendOpen] = useState(false);
 
-  const routeTarget = useMemo(() => healthUnits.find((unit) => unit.id === showRouteToId), [showRouteToId]);
+  const routeTarget = useMemo(() => units.find((unit) => unit.id === showRouteToId), [showRouteToId, units]);
 
   const applyLocation = (location: UserLocation, shouldMove = true) => {
     setUserLocation(location);
@@ -320,7 +339,7 @@ export function MapView({
 
     layerGroup.clearLayers();
 
-    healthUnits.forEach((unit) => {
+    units.forEach((unit) => {
       const marker = L.marker([unit.lat, unit.lng], {
         icon: unitIcon(unit, unit.id === selectedUnitId || unit.id === showRouteToId),
         title: unit.name,
@@ -362,7 +381,7 @@ export function MapView({
         weight: 2,
       }).addTo(layerGroup);
     }
-  }, [onSelectUnit, selectedUnitId, showRiskArea, showRouteToId, userLocation]);
+  }, [onSelectUnit, selectedUnitId, showRiskArea, showRouteToId, userLocation, units]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -396,7 +415,7 @@ export function MapView({
       <div className="absolute left-3 right-20 top-3 z-[500] flex flex-wrap items-center gap-2 sm:left-4 sm:top-4">
         <Badge className="gap-2 rounded-full bg-card/95 px-3 py-2 text-foreground shadow-lg backdrop-blur hover:bg-card">
           <MapPin className="size-4 text-[#003B8E] dark:text-[#8ea2ff]" />
-          Maceió - AL
+          HospMap
         </Badge>
         <Badge variant="outline" className="rounded-full border-[#5B4DFF]/30 bg-card/90 px-3 py-2 shadow-lg backdrop-blur">
           Mapa real
@@ -440,7 +459,16 @@ export function MapView({
         </Card>
       )}
 
-      <Card className="absolute bottom-3 left-3 z-[500] max-w-[calc(100%-9.5rem)] rounded-2xl border bg-card/95 p-3 shadow-xl backdrop-blur md:bottom-4 md:left-4 md:max-w-[calc(100%-260px)]">
+      <Button
+        size="sm"
+        variant="secondary"
+        className="absolute bottom-3 left-3 z-[500] rounded-full border bg-card/95 shadow-xl backdrop-blur md:hidden"
+        onClick={() => setLegendOpen((current) => !current)}
+      >
+        Legenda
+      </Button>
+
+      <Card className={`absolute bottom-16 left-3 z-[500] max-w-[calc(100%-1.5rem)] rounded-2xl border bg-card/95 p-3 shadow-xl backdrop-blur md:bottom-4 md:left-4 md:block md:max-w-[calc(100%-260px)] ${legendOpen ? "block" : "hidden"}`}>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <span className="flex items-center gap-2 text-sm"><span className="size-3 rounded-full bg-[#22c55e]" />Normal</span>
           <span className="flex items-center gap-2 text-sm"><span className="size-3 rounded-full bg-[#eab308]" />Alta demanda</span>
