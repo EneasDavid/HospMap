@@ -153,6 +153,51 @@ const typeFromTags = (tags: Record<string, string> = {}): HealthUnit["type"] => 
   return text.includes("upa") ? "UPA" : "Hospital";
 };
 
+const isPublicHealthUnit = (tags: Record<string, string> = {}) => {
+  const text = normalize(
+    [
+      tags.name,
+      tags.operator,
+      tags.owner,
+      tags.operator_type,
+      tags.healthcare,
+      tags.amenity,
+      tags.description,
+    ]
+      .filter(Boolean)
+      .join(" "),
+  );
+
+  const excluded = ["pharmacy", "farmacia", "dentist", "veterinary", "laboratory", "optician"];
+  if (excluded.some((term) => text.includes(term))) return false;
+
+  const publicTerms = [
+    "sus",
+    "ubs",
+    "upa",
+    "unidade basica",
+    "posto de saude",
+    "centro de saude",
+    "policlinica",
+    "pronto atendimento",
+    "pronto socorro",
+    "hospital municipal",
+    "hospital estadual",
+    "hospital regional",
+    "hospital geral",
+    "secretaria municipal",
+    "prefeitura",
+    "municipal",
+    "estadual",
+    "federal",
+    "public",
+    "publico",
+    "publica",
+  ];
+
+  return publicTerms.some((term) => text.includes(term));
+};
+
 const servicesFromType = (type: HealthUnit["type"]) => {
   if (type === "UBS") return ["Atencao primaria", "Enfermagem", "Vacinacao"];
   if (type === "UPA") return ["Urgencia", "Observacao", "Estabilizacao"];
@@ -164,14 +209,14 @@ const fetchOpenStreetMapUnits = async (lat: number, lng: number): Promise<Health
   const query = `
     [out:json][timeout:12];
     (
-      node(around:25000,${lat},${lng})["amenity"~"hospital|clinic|doctors"];
-      way(around:25000,${lat},${lng})["amenity"~"hospital|clinic|doctors"];
-      relation(around:25000,${lat},${lng})["amenity"~"hospital|clinic|doctors"];
-      node(around:25000,${lat},${lng})["healthcare"];
-      way(around:25000,${lat},${lng})["healthcare"];
-      relation(around:25000,${lat},${lng})["healthcare"];
+      node(around:50000,${lat},${lng})["amenity"~"hospital|clinic|doctors"];
+      way(around:50000,${lat},${lng})["amenity"~"hospital|clinic|doctors"];
+      relation(around:50000,${lat},${lng})["amenity"~"hospital|clinic|doctors"];
+      node(around:50000,${lat},${lng})["healthcare"~"hospital|clinic|doctor|centre"];
+      way(around:50000,${lat},${lng})["healthcare"~"hospital|clinic|doctor|centre"];
+      relation(around:50000,${lat},${lng})["healthcare"~"hospital|clinic|doctor|centre"];
     );
-    out center tags 80;
+    out center tags 160;
   `;
 
   const result = await fetch("https://overpass-api.de/api/interpreter", {
@@ -195,13 +240,14 @@ const fetchOpenStreetMapUnits = async (lat: number, lng: number): Promise<Health
       const tags = item.tags || {};
       const type = typeFromTags(tags);
       if (normalize(`${tags.amenity || ""} ${tags.healthcare || ""}`).includes("pharmacy")) return null;
+      if (!isPublicHealthUnit(tags)) return null;
       const distance = distanceKm({ lat, lng }, { lat: itemLat, lng: itemLng });
       const status = statusFromIndex(index);
       const specialties = servicesFromType(type);
 
       return {
         id: `osm-${item.type}-${item.id}`,
-        name: tags.name || tags.operator || `${type} proximo`,
+        name: tags.name || tags.operator || `${type} próximo`,
         type,
         status,
         waitTime: waitFromStatus(status, distance),
@@ -211,8 +257,8 @@ const fetchOpenStreetMapUnits = async (lat: number, lng: number): Promise<Health
         currentOccupancy: status === "normal" ? 22 : status === "alta-demanda" ? 58 : 76,
         specialties,
         vaccines: type === "UBS" ? ["Calendario vacinal"] : [],
-        medicines: type === "Hospital" ? ["Medicacao hospitalar"] : ["Farmacia basica"],
-        address: [tags["addr:street"], tags["addr:housenumber"], tags["addr:city"]].filter(Boolean).join(", ") || "Endereco nao informado",
+        medicines: type === "Hospital" ? ["Medicação hospitalar"] : ["Medicamentos básicos"],
+        address: [tags["addr:street"], tags["addr:housenumber"], tags["addr:city"]].filter(Boolean).join(", ") || "Endereço não informado",
         routeTime: `${Math.max(3, Math.round(distance * 3))} min`,
         phone: tags.phone || tags["contact:phone"],
         city: tags["addr:city"] || requestCityFromTags(tags),
@@ -220,7 +266,7 @@ const fetchOpenStreetMapUnits = async (lat: number, lng: number): Promise<Health
       };
     })
     .filter(Boolean)
-    .slice(0, 80);
+    .slice(0, 160);
 };
 
 const requestCityFromTags = (tags: Record<string, string>) =>
@@ -265,8 +311,12 @@ export default async function handler(request: any, response: any) {
 
   if (units.length === 0) {
     units = fallbackUnits.filter((unit) => {
-    const sameCity = normalize(unit.city) === city;
-    return String(unit.type) !== "Farmácia" && (Number.isFinite(lat) && Number.isFinite(lng) ? true : sameCity || includeNearby);
+      if (String(unit.type) === "Farmácia") return false;
+      if (Number.isFinite(lat) && Number.isFinite(lng)) {
+        return distanceKm({ lat, lng }, unit) <= 50;
+      }
+      const sameCity = normalize(unit.city) === city;
+      return sameCity || includeNearby;
     });
   }
 

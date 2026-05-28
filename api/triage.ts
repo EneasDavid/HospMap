@@ -1,4 +1,4 @@
-﻿/// <reference types="node" />
+/// <reference types="node" />
 import process from "process";
 import { Buffer } from "buffer";
 import OpenAI, { toFile } from "openai";
@@ -97,7 +97,7 @@ export default async function handler(request: any, response: any) {
   if (!process.env.OPENAI_API_KEY) {
     return response.status(200).json({
       ...buildLocalFallback(request.body?.units, request.body?.text, request.body?.attachments),
-      summary: "OPENAI_API_KEY nÃ£o configurada. Resultado local de seguranÃ§a retornado.",
+      summary: "OPENAI_API_KEY não configurada. Resultado local de segurança retornado.",
     });
   }
 
@@ -142,10 +142,10 @@ export default async function handler(request: any, response: any) {
         text: [
           `Mensagem do paciente: ${text || "Sem texto informado."}`,
           `Modo escolhido: ${mode || "texto"}.`,
-          `TranscriÃ§Ã£o de Ã¡udio: ${audioTranscripts.join("\n") || "Nenhum Ã¡udio anexado."}`,
+          `Transcrição de áudio: ${audioTranscripts.join("\n") || "Nenhum áudio anexado."}`,
           `Anexos recebidos: ${images.length} imagem(ns) e ${audios.length} audio(s). Considere obrigatoriamente todos os anexos enviados.`,
-          `LocalizaÃ§Ã£o aproximada: ${location ? `${location.lat}, ${location.lng}, precisÃ£o ${location.accuracy || "desconhecida"}m` : "nÃ£o informada"}.`,
-          `Unidades disponÃ­veis: ${JSON.stringify(units)}`,
+          `Localização aproximada: ${location ? `${location.lat}, ${location.lng}, precisão ${location.accuracy || "desconhecida"}m` : "não informada"}.`,
+          `Unidades disponíveis: ${JSON.stringify(units)}`,
         ].join("\n\n"),
       },
     ];
@@ -161,7 +161,7 @@ export default async function handler(request: any, response: any) {
     const aiResponse = await client.responses.create({
       model: triageModel,
       instructions:
-        "VocÃª Ã© um assistente de triagem em saÃºde pÃºblica no Brasil, integrado ao HospMap. NÃ£o faÃ§a diagnÃ³stico definitivo. Analise obrigatoriamente todo o texto, a transcriÃ§Ã£o de Ã¡udio e cada imagem anexada para estimar risco, sinais de alerta e unidade de atendimento mais adequada entre as unidades fornecidas. NÃ£o presuma uma doenÃ§a fixa: decida pelo conteÃºdo recebido e pelos serviÃ§os/capacidade das unidades. Escreva o summary em linguagem direta, comeÃ§ando com 'Com base no texto/audio/imagem enviado...' quando houver anexos. Escreva possibleProblem como 'voce pode estar com...' ou 'o quadro sugere...', sempre deixando claro que e uma hipotese de triagem, nao diagnostico. Escreva recommendedAction como 'e recomendado que va para [nome da unidade] para tratar/avaliar', justificando pelo servico da unidade. Em sinais graves, recomende SAMU 192. Inclua tambÃ©m telefone para ambulÃ¢ncia, telefone da unidade quando existir e orientaÃ§Ã£o de rota caso a pessoa vÃ¡ por conta prÃ³pria. Responda somente JSON vÃ¡lido com os campos: summary, possibleProblem, riskLevel (baixo|moderado|alto|emergencia), redFlags array, recommendedAction, recommendedUnitId, shouldCallSamu boolean, ambulancePhone, unitPhone, routeInstruction, confidence number entre 0 e 1.",
+        "Você é um assistente de triagem em saúde pública no Brasil, integrado ao HospMap. Não faça diagnóstico definitivo. Analise obrigatoriamente todo o texto, a transcrição de áudio e cada imagem anexada para estimar risco, sinais de alerta e unidade de atendimento mais adequada entre as unidades fornecidas. Não presuma uma doença fixa: decida pelo conteúdo recebido e pelos serviços/capacidade das unidades. Escreva o summary em linguagem direta, começando com 'Com base no texto/audio/imagem enviado...' quando houver anexos. Escreva possibleProblem como 'voce pode estar com...' ou 'o quadro sugere...', sempre deixando claro que e uma hipotese de triagem, nao diagnostico. Escreva recommendedAction como 'e recomendado que va para [nome da unidade] para tratar/avaliar', justificando pelo servico da unidade. Em sinais graves, recomende SAMU 192. Inclua também telefone para ambulância, telefone da unidade quando existir e orientação de rota caso a pessoa vá por conta própria. Responda somente JSON válido com os campos: summary, possibleProblem, riskLevel (baixo|moderado|alto|emergencia), redFlags array, recommendedAction, recommendedUnitId, shouldCallSamu boolean, ambulancePhone, unitPhone, routeInstruction, confidence number entre 0 e 1.",
       input: [
         {
           role: "user",
@@ -182,9 +182,7 @@ export default async function handler(request: any, response: any) {
     console.error("triage-api-error", error);
     return response.status(200).json({
       ...buildLocalFallback(request.body?.units, request.body?.text, request.body?.attachments),
-      summary: "NÃ£o foi possÃ­vel concluir a anÃ¡lise externa. Resultado local de seguranÃ§a retornado.",
+      summary: "Não foi possível concluir a análise externa. Resultado local de segurança retornado.",
     });
   }
 }
-
-

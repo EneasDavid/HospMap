@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import {
@@ -16,7 +16,7 @@ import { Card } from "./ui/card";
 export interface HealthUnit {
   id: string;
   name: string;
-  type: "UBS" | "UPA" | "Hospital" | "EmergÃªncia";
+  type: "UBS" | "UPA" | "Hospital" | "Emergência";
   status: "normal" | "alta-demanda" | "lotado";
   waitTime: number;
   lat: number;
@@ -50,13 +50,13 @@ export const healthUnits: HealthUnit[] = [
     lng: -35.7245,
     capacity: 54,
     currentOccupancy: 22,
-    specialties: ["ClÃ­nico Geral", "Pediatria", "VacinaÃ§Ã£o"],
-    vaccines: ["Influenza", "COVID-19", "TrÃ­plice viral"],
+    specialties: ["Clínico Geral", "Pediatria", "Vacinação"],
+    vaccines: ["Influenza", "COVID-19", "Tríplice viral"],
     medicines: ["Dipirona", "Losartana", "Metformina"],
     address: "R. Afonso Pena, Jacintinho",
     routeTime: "11 min",
     phone: "(82) 3312-5400",
-    city: "MaceiÃ³",
+    city: "Maceió",
     source: "HospMap",
   },
   {
@@ -69,13 +69,13 @@ export const healthUnits: HealthUnit[] = [
     lng: -35.7462,
     capacity: 96,
     currentOccupancy: 73,
-    specialties: ["UrgÃªncia", "Pediatria", "ObservaÃ§Ã£o"],
+    specialties: ["Urgência", "Pediatria", "Observação"],
     vaccines: [],
-    medicines: ["AntitÃ©rmicos", "Soro", "AntibiÃ³ticos"],
+    medicines: ["Antitérmicos", "Soro", "Antibióticos"],
     address: "Av. Cachoeira do Meirim, Benedito Bentes",
     routeTime: "24 min",
     phone: "(82) 3312-5900",
-    city: "MaceiÃ³",
+    city: "Maceió",
     source: "HospMap",
   },
   {
@@ -88,13 +88,13 @@ export const healthUnits: HealthUnit[] = [
     lng: -35.7392,
     capacity: 210,
     currentOccupancy: 166,
-    specialties: ["EmergÃªncia", "Infectologia", "UTI", "Neurologia"],
+    specialties: ["Emergência", "Infectologia", "UTI", "Neurologia"],
     vaccines: [],
-    medicines: ["AntibiÃ³ticos EV", "Soro", "Analgesia"],
+    medicines: ["Antibióticos EV", "Soro", "Analgesia"],
     address: "Av. Siqueira Campos, Trapiche da Barra",
     routeTime: "16 min",
     phone: "(82) 3315-3200",
-    city: "MaceiÃ³",
+    city: "Maceió",
     source: "HospMap",
   },
   {
@@ -107,13 +107,13 @@ export const healthUnits: HealthUnit[] = [
     lng: -35.7565,
     capacity: 82,
     currentOccupancy: 80,
-    specialties: ["UrgÃªncia", "EstabilizaÃ§Ã£o", "Pediatria"],
+    specialties: ["Urgência", "Estabilização", "Pediatria"],
     vaccines: [],
-    medicines: ["Soro", "AntitÃ©rmicos"],
-    address: "Trapiche da Barra, MaceiÃ³",
+    medicines: ["Soro", "Antitérmicos"],
+    address: "Trapiche da Barra, Maceió",
     routeTime: "18 min",
     phone: "(82) 3312-5900",
-    city: "MaceiÃ³",
+    city: "Maceió",
     source: "HospMap",
   },
   {
@@ -126,32 +126,32 @@ export const healthUnits: HealthUnit[] = [
     lng: -35.7047,
     capacity: 62,
     currentOccupancy: 29,
-    specialties: ["ClÃ­nico Geral", "Enfermagem", "VacinaÃ§Ã£o"],
-    vaccines: ["MeningocÃ³cica C", "Hepatite B", "Febre amarela"],
-    medicines: ["Paracetamol", "Sais de reidrataÃ§Ã£o"],
-    address: "Ponta Verde, MaceiÃ³",
+    specialties: ["Clínico Geral", "Enfermagem", "Vacinação"],
+    vaccines: ["Meningocócica C", "Hepatite B", "Febre amarela"],
+    medicines: ["Paracetamol", "Sais de reidratação"],
+    address: "Ponta Verde, Maceió",
     routeTime: "13 min",
     phone: "(82) 3312-5400",
-    city: "MaceiÃ³",
+    city: "Maceió",
     source: "HospMap",
   },
   {
     id: "samu-farol",
     name: "Base SAMU Farol",
-    type: "EmergÃªncia",
+    type: "Emergência",
     status: "normal",
     waitTime: 0,
     lat: -9.6488,
     lng: -35.735,
     capacity: 12,
     currentOccupancy: 4,
-    specialties: ["192", "RegulaÃ§Ã£o", "Suporte avanÃ§ado"],
+    specialties: ["192", "Regulação", "Suporte avançado"],
     vaccines: [],
-    medicines: ["Atendimento mÃ³vel"],
-    address: "Farol, MaceiÃ³",
-    routeTime: "EmergÃªncia",
+    medicines: ["Atendimento móvel"],
+    address: "Farol, Maceió",
+    routeTime: "Emergência",
     phone: "192",
-    city: "MaceiÃ³",
+    city: "Maceió",
     source: "HospMap",
   },
 ];
@@ -310,6 +310,8 @@ export function MapView({
   const requestDeviceLocation = () => {
     if (!navigator.geolocation) {
       setLocationStatus("denied");
+      setShowConsent(false);
+      onLocationErrorRef.current?.();
       return;
     }
 
@@ -400,9 +402,9 @@ export function MapView({
 
       marker.bindPopup(`
         <strong>${unit.name}</strong><br />
-        ${unit.type} â€¢ ${getStatusLabel(unit.status)}<br />
+        ${unit.type} • ${getStatusLabel(unit.status)}<br />
         Espera: ${unit.waitTime} min<br />
-        OcupaÃ§Ã£o: ${unit.currentOccupancy}/${unit.capacity}
+        Ocupação: ${unit.currentOccupancy}/${unit.capacity}
       `);
       const services = [
         unit.specialties.length ? `Faz: ${unit.specialties.join(", ")}` : "Faz: Atendimento em saude",
@@ -423,7 +425,7 @@ export function MapView({
     if (userLocation) {
       L.marker([userLocation.lat, userLocation.lng], {
         icon: userIcon,
-        title: "Sua localizaÃ§Ã£o aproximada",
+        title: "Sua localização aproximada",
       }).addTo(layerGroup);
 
       if (userLocation.accuracy) {
@@ -492,7 +494,7 @@ export function MapView({
 
       <Button
         size="icon"
-        aria-label="Usar localizaÃ§Ã£o real do dispositivo"
+        aria-label="Usar localização real do dispositivo"
         className="absolute right-3 top-3 z-[500] size-12 rounded-full bg-card/95 text-foreground shadow-xl backdrop-blur hover:bg-card sm:right-4 sm:top-4"
         onClick={requestDeviceLocation}
       >
@@ -504,13 +506,21 @@ export function MapView({
           <div className="flex gap-3">
             <ShieldAlert className="mt-0.5 size-5 shrink-0 text-accent" />
             <div>
-              <p className="font-medium">Usar localizaÃ§Ã£o real</p>
+              <p className="font-medium">Usar localização real</p>
               <p className="mt-1 text-sm text-muted-foreground">
-                Com sua permissÃ£o, salvamos uma localizaÃ§Ã£o aproximada em cookie por 6 horas para calcular unidades prÃ³ximas e rotas.
+                Com sua permissão, salvamos uma localização aproximada em cookie por 6 horas para calcular unidades próximas e rotas.
               </p>
               <div className="mt-3 grid grid-cols-2 gap-2">
-                <Button variant="secondary" className="rounded-2xl" onClick={() => setShowConsent(false)}>
-                  Agora nÃ£o
+                <Button
+                  variant="secondary"
+                  className="rounded-2xl"
+                  onClick={() => {
+                    setShowConsent(false);
+                    setLocationStatus("denied");
+                    onLocationErrorRef.current?.();
+                  }}
+                >
+                  Agora não
                 </Button>
                 <Button className="rounded-2xl bg-accent hover:bg-accent/90" onClick={requestDeviceLocation}>
                   Permitir
@@ -536,19 +546,18 @@ export function MapView({
           <span className="flex items-center gap-2 text-sm text-foreground"><span className="size-3 rounded-full bg-[#eab308]" />Alta demanda</span>
           <span className="flex items-center gap-2 text-sm text-foreground"><span className="size-3 rounded-full bg-[#ef4444]" />Lotado</span>
           <span className="flex items-center gap-2 text-sm text-red-600 dark:text-red-300"><AlertTriangle className="size-4" />Risco</span>
-          <span className="flex items-center gap-2 text-sm text-[#5B4DFF]"><Navigation2 className="size-4" />Sua posiÃ§Ã£o</span>
+          <span className="flex items-center gap-2 text-sm text-[#5B4DFF]"><Navigation2 className="size-4" />Sua posição</span>
           <span className="hidden items-center gap-2 text-sm text-foreground sm:flex"><Cross className="size-4" />UBS</span>
           <span className="hidden items-center gap-2 text-sm text-foreground sm:flex"><Building2 className="size-4" />Hospital/UPA</span>
-          <span className="hidden items-center gap-2 text-sm text-foreground sm:flex"><Syringe className="size-4" />VacinaÃ§Ã£o</span>
+          <span className="hidden items-center gap-2 text-sm text-foreground sm:flex"><Syringe className="size-4" />Vacinação</span>
         </div>
       </Card>
 
       {locationStatus === "asking" && (
         <div className="absolute left-1/2 top-1/2 z-[500] -translate-x-1/2 -translate-y-1/2 rounded-full bg-card/95 px-4 py-2 text-sm shadow-xl backdrop-blur">
-          Solicitando localizaÃ§Ã£o...
+          Solicitando localização...
         </div>
       )}
     </div>
   );
 }
-

@@ -1,4 +1,4 @@
-﻿import { ChangeEvent, FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { ChangeEvent, FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   Car,
@@ -10,7 +10,6 @@ import {
   Mic,
   Navigation,
   Phone,
-  Search,
   Send,
   ShieldAlert,
   Signal,
@@ -96,16 +95,16 @@ const fileToAttachment = (file: File, kind: TriageAttachment["kind"]) =>
   });
 
 const fetchHealthUnits = async (location?: UserLocation | null) => {
+  if (!location) throw new Error("Localização necessária");
+
   const params = new URLSearchParams({
     city: "all",
     uf: "BR",
     nearby: "true",
   });
 
-  if (location) {
-    params.set("lat", String(location.lat));
-    params.set("lng", String(location.lng));
-  }
+  params.set("lat", String(location.lat));
+  params.set("lng", String(location.lng));
 
   const response = await fetch(`/api/health-units?${params.toString()}`);
   if (!response.ok) throw new Error("Falha ao buscar unidades");
@@ -137,8 +136,6 @@ const googleMapsUrl = (unit: HealthUnit, location: UserLocation | null) => {
   return `https://www.google.com/maps/dir/?api=1${origin}&destination=${destination}&travelmode=driving`;
 };
 
-const wazeUrl = (unit: HealthUnit) => `https://waze.com/ul?ll=${unit.lat},${unit.lng}&navigate=yes`;
-
 const triageQuestions = [
   "Quando os sintomas comecaram e o que piora ou melhora?",
   "Ha falta de ar, dor no peito, desmaio, confusao ou sangramento intenso?",
@@ -153,7 +150,7 @@ const alertItems = [
     text: "Procure atendimento imediato se houver falta de ar, dor forte no peito, desmaio, confusao, sangramento intenso ou piora rapida.",
   },
   {
-    title: "VacinaÃ§Ã£o de rotina disponÃ­vel",
+    title: "Vacinação de rotina disponível",
     area: "Unidades basicas proximas",
     level: "vacina",
     text: "Confira a unidade basica mais proxima e leve documento, cartao SUS e caderneta de vacinacao.",
@@ -184,7 +181,7 @@ function UnitBottomSheet({
       </div>
       <div className="mt-4 grid grid-cols-3 gap-2">
         <Metric label="Espera" value={`${unit.waitTime} min`} />
-        <Metric label="OcupaÃ§Ã£o" value={`${Math.round((unit.currentOccupancy / unit.capacity) * 100)}%`} />
+        <Metric label="Ocupação" value={`${Math.round((unit.currentOccupancy / unit.capacity) * 100)}%`} />
         <Metric label="Rota" value={unit.routeTime} />
       </div>
       <Progress
@@ -200,7 +197,7 @@ function UnitBottomSheet({
       <div className="mt-4 grid grid-cols-2 gap-2 text-sm">
         <div className="rounded-2xl bg-muted p-3">
           <p className="font-medium">Vacinas</p>
-          <p className="text-muted-foreground">{unit.vaccines.length ? unit.vaccines.join(", ") : "NÃ£o aplicÃ¡vel"}</p>
+          <p className="text-muted-foreground">{unit.vaccines.length ? unit.vaccines.join(", ") : "Não aplicável"}</p>
         </div>
         <div className="rounded-2xl bg-muted p-3">
           <p className="font-medium">Medicamentos</p>
@@ -209,7 +206,7 @@ function UnitBottomSheet({
       </div>
       <Button className="mt-4 w-full rounded-2xl bg-accent shadow-lg shadow-accent/20 hover:bg-accent/90" onClick={onRoute}>
         <Navigation className="mr-2 size-4" />
-        Navegar atÃ© a unidade
+        Navegar até a unidade
       </Button>
     </Card>
   );
@@ -283,7 +280,7 @@ function ChatPanel({
 
   const startRecording = async () => {
     if (!navigator.mediaDevices?.getUserMedia) {
-      toast.error("Microfone indisponÃ­vel neste dispositivo");
+      toast.error("Microfone indisponível neste dispositivo");
       return;
     }
 
@@ -321,7 +318,7 @@ function ChatPanel({
       setIsRecording(true);
       recorder.start();
     } catch {
-      toast.error("NÃ£o foi possÃ­vel acessar o microfone");
+      toast.error("Não foi possível acessar o microfone");
     }
   };
 
@@ -444,7 +441,7 @@ function ChatPanel({
                 const attachmentText = attachments.map((item) => (item.kind === "audio" ? "Audio gravado" : "Imagem enviada")).join(" + ");
                 setMessages((prev) => [...prev, { id: `attachment-${Date.now()}`, side: "right", text: attachmentText }]);
               }
-              toast("Analisando...", { icon: "â³" });
+              toast("Analisando...", { icon: "⏳" });
               onAnalyze({ text: message, mode: "auto", attachments });
               setMessage("");
               setAttachments([]);
@@ -475,18 +472,18 @@ function AnalysisPanel({ loading, result, onDone }: { loading: boolean; result: 
       <div className="mx-auto grid size-20 place-items-center rounded-full bg-accent/10 shadow-[0_0_40px_rgba(91,77,255,0.28)]">
         <Sparkles className="size-9 animate-pulse text-accent" />
       </div>
-      <h2 className="mt-4 text-xl">{loading ? "AnÃ¡lise inteligente em andamento" : "AnÃ¡lise inteligente concluÃ­da"}</h2>
+      <h2 className="mt-4 text-xl">{loading ? "Análise inteligente em andamento" : "Análise inteligente concluída"}</h2>
       <p className="mt-1 text-sm text-muted-foreground">
-        {result?.summary ?? "Cruzando sintomas, imagem, Ã¡udio, Ã¡rea de risco, lotaÃ§Ã£o das unidades e capacidade operacional."}
+        {result?.summary ?? "Cruzando sintomas, imagem, áudio, área de risco, lotação das unidades e capacidade operacional."}
       </p>
       <div className="mt-5 space-y-3 text-left text-sm">
-        <Step done text="Texto, Ã¡udio e imagem normalizados pela API" />
-        <Step done text="Risco epidemiolÃ³gico regional verificado" />
-        <Step done={!loading} text={result ? `HipÃ³tese de triagem: ${result.possibleProblem}` : "Selecionando unidade responsÃ¡vel"} />
+        <Step done text="Texto, áudio e imagem normalizados pela API" />
+        <Step done text="Risco epidemiológico regional verificado" />
+        <Step done={!loading} text={result ? `Hipótese de triagem: ${result.possibleProblem}` : "Selecionando unidade responsável"} />
       </div>
       <Progress value={loading ? 78 : 100} className="mt-5 h-2" />
       <Button className="mt-5 w-full rounded-2xl bg-accent hover:bg-accent/90" onClick={onDone} disabled={loading}>
-        {loading ? "Aguardando IA..." : "Ver recomendaÃ§Ã£o"}
+        {loading ? "Aguardando IA..." : "Ver recomendação"}
       </Button>
     </Card>
   );
@@ -514,10 +511,10 @@ function RecommendationPanel({
 }) {
   const triage = result ?? genericFallbackTriage;
   const ambulancePhone = triage.ambulancePhone || "192";
-  const unitPhone = triage.unitPhone || unit.phone || "Telefone nÃ£o informado";
+  const unitPhone = triage.unitPhone || unit.phone || "Telefone não informado";
   const routeInstruction =
     triage.routeInstruction ||
-    `Para ir por conta prÃ³pria, siga a rota atÃ© ${unit.name}. Tempo estimado: ${unit.routeTime}.`;
+    `Para ir por conta própria, siga a rota até ${unit.name}. Tempo estimado: ${unit.routeTime}.`;
 
   return (
     <Card className="fixed inset-x-3 bottom-24 z-[9999] max-h-[calc(100dvh-7.5rem)] overflow-auto rounded-3xl border-2 bg-card/95 p-4 shadow-2xl backdrop-blur md:left-6 md:right-auto md:w-[390px]">
@@ -539,7 +536,7 @@ function RecommendationPanel({
       <div className="mt-3 rounded-3xl border bg-background p-4">
         <p className="text-sm text-muted-foreground">Unidade indicada</p>
         <h3 className="text-lg">{unit.name}</h3>
-        <p className="text-sm text-muted-foreground">{unit.specialties.join(" â€¢ ")}</p>
+        <p className="text-sm text-muted-foreground">{unit.specialties.join(" • ")}</p>
         <div className="mt-3 grid grid-cols-3 gap-2">
           <Metric label="Espera" value={`${unit.waitTime} min`} />
           <Metric label="Rota" value={unit.routeTime} />
@@ -548,7 +545,7 @@ function RecommendationPanel({
       </div>
       <div className="mt-3 rounded-3xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-700 dark:text-red-200">
         <AlertTriangle className="mr-2 inline size-4" />
-        {triage.shouldCallSamu ? "Em caso de desmaio, confusÃ£o mental, manchas roxas, falta de ar ou piora rÃ¡pida, ligue para o SAMU 192." : "Procure a unidade indicada e acompanhe sinais de piora."}
+        {triage.shouldCallSamu ? "Em caso de desmaio, confusão mental, manchas roxas, falta de ar ou piora rápida, ligue para o SAMU 192." : "Procure a unidade indicada e acompanhe sinais de piora."}
       </div>
       <div className="mt-3 grid gap-2">
         <div className="rounded-3xl border bg-background p-3">
@@ -557,7 +554,7 @@ function RecommendationPanel({
               <Phone className="size-5" />
             </div>
             <div>
-              <p className="font-medium">Solicitar ambulÃ¢ncia</p>
+              <p className="font-medium">Solicitar ambulância</p>
               <p className="text-sm text-muted-foreground">SAMU: {ambulancePhone}</p>
               <p className="text-sm text-muted-foreground">Unidade: {unitPhone}</p>
             </div>
@@ -569,7 +566,7 @@ function RecommendationPanel({
               <Car className="size-5" />
             </div>
             <div>
-              <p className="font-medium">Ir por conta prÃ³pria</p>
+              <p className="font-medium">Ir por conta própria</p>
               <p className="text-sm text-muted-foreground">{routeInstruction}</p>
             </div>
           </div>
@@ -589,7 +586,7 @@ function AlertsPanel({ onClose, onOpenChat }: { onClose: () => void; onOpenChat:
       <div className="flex items-start justify-between">
         <div>
           <Badge className="mb-2 bg-accent text-white hover:bg-accent">Alertas regionais</Badge>
-          <h2 className="text-lg">Epidemiologia e vacinaÃ§Ã£o</h2>
+          <h2 className="text-lg">Epidemiologia e vacinação</h2>
         </div>
         <Button size="icon" variant="ghost" className="rounded-full" onClick={onClose}><X className="size-5" /></Button>
       </div>
@@ -626,10 +623,49 @@ function OfflinePanel({ onClose }: { onClose: () => void }) {
           </div>
           <div>
             <h2 className="text-lg">Modo offline</h2>
-            <p className="text-sm text-muted-foreground">CartÃ£o SUS, rotas recentes, unidades salvas e checklist de sinais graves ficam disponÃ­veis sem internet.</p>
+            <p className="text-sm text-muted-foreground">Cartão SUS, rotas recentes, unidades salvas e checklist de sinais graves ficam disponíveis sem internet.</p>
           </div>
         </div>
         <Button size="icon" variant="ghost" className="rounded-full" onClick={onClose}><X className="size-5" /></Button>
+      </div>
+    </Card>
+  );
+}
+
+function CityPromptPanel({
+  value,
+  loading,
+  onChange,
+  onSubmit,
+}: {
+  value: string;
+  loading: boolean;
+  onChange: (value: string) => void;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+}) {
+  return (
+    <Card className="fixed inset-x-3 top-24 z-[9999] rounded-3xl border-2 bg-card/95 p-4 shadow-2xl backdrop-blur md:left-6 md:right-auto md:w-[390px]">
+      <div className="flex gap-3">
+        <div className="grid size-11 shrink-0 place-items-center rounded-full bg-accent/10">
+          <Navigation className="size-5 text-accent" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <h2 className="text-lg">Qual cidade você está?</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Informe sua cidade para rastrear unidades públicas de saúde, UBS, postinhos, UPAs e hospitais próximos.
+          </p>
+          <form className="mt-4 flex gap-2" onSubmit={onSubmit}>
+            <input
+              value={value}
+              onChange={(event) => onChange(event.target.value)}
+              className="min-w-0 flex-1 rounded-2xl border bg-background px-3 py-2 text-sm text-foreground outline-none placeholder:text-muted-foreground"
+              placeholder="Ex: Recife, PE"
+            />
+            <Button className="rounded-2xl" disabled={loading}>
+              {loading ? "Buscando" : "Usar"}
+            </Button>
+          </form>
+        </div>
       </div>
     </Card>
   );
@@ -691,20 +727,13 @@ function RoutesPanel({
               </div>
               </div>
             </button>
-            <div className="mt-3 grid grid-cols-2 gap-2">
+            <div className="mt-3">
               <Button
                 variant="secondary"
-                className="rounded-2xl"
+                className="w-full rounded-2xl"
                 onClick={() => window.open(googleMapsUrl(unit, userLocation), "_blank", "noopener,noreferrer")}
               >
                 Google Maps
-              </Button>
-              <Button
-                variant="secondary"
-                className="rounded-2xl"
-                onClick={() => window.open(wazeUrl(unit), "_blank", "noopener,noreferrer")}
-              >
-                Waze
               </Button>
             </div>
           </div>
@@ -724,12 +753,12 @@ export default function App() {
   const [gptHealth, setGptHealth] = useState<GptHealth>({ status: "checking", message: "verificando" });
   const [unreadAlerts, setUnreadAlerts] = useState(alertItems.length);
   const [recommendedUnitId, setRecommendedUnitId] = useState("cnes-hge");
-  const [allUnits, setAllUnits] = useState<HealthUnit[]>(healthUnits);
+  const [allUnits, setAllUnits] = useState<HealthUnit[]>([]);
   const [locationQuery, setLocationQuery] = useState("");
-  const [searchedLocation, setSearchedLocation] = useState<UserLocation | null>(null);
   const [locationSearchLoading, setLocationSearchLoading] = useState(false);
+  const [needsCityPrompt, setNeedsCityPrompt] = useState(false);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([
-    { id: "intro", side: "left", text: "OlÃ¡. Sou a IA de triagem do HospMap. Descreva seus sintomas, o que te incomoda ou qualquer informaÃ§Ã£o relevante (ex: 'fui picado por um escorpiÃ£o', 'febre alta'). Vou analisar e indicar a unidade mais apropriada." },
+    { id: "intro", side: "left", text: "Olá. Sou a IA de triagem do HospMap. Descreva seus sintomas, o que te incomoda ou qualquer informação relevante (ex: 'fui picado por um escorpião', 'febre alta'). Vou analisar e indicar a unidade mais apropriada." },
   ]);
   const recommendedUnit = useMemo(() => allUnits.find((unit) => unit.id === recommendedUnitId) ?? allUnits[0] ?? healthUnits[0], [allUnits, recommendedUnitId]);
   const routeUnit = panel === "route" ? (selectedUnit ?? recommendedUnit) : null;
@@ -765,40 +794,23 @@ export default function App() {
     };
   }, []);
 
-  useEffect(() => {
-    let active = true;
-
-    fetchHealthUnits()
-      .then((data) => {
-        if (!active || !Array.isArray(data.units) || data.units.length === 0) return;
-        applyUnits(data.units);
-      })
-      .catch(() => {
-        toast.error("NÃ£o foi possÃ­vel atualizar unidades do CNES", {
-          description: "Usando base local do HospMap.",
-        });
-      });
-
-    return () => {
-      active = false;
-    };
-  }, []);
 
   const handleLocationChange = (location: UserLocation) => {
     setUserLocation(location);
+    setNeedsCityPrompt(false);
     fetchHealthUnits(location)
       .then((data) => {
         if (!Array.isArray(data.units) || data.units.length === 0) return;
         applyUnits(data.units);
       })
       .catch(() => {
-        toast.error("NÃ£o foi possÃ­vel atualizar unidades pela localizaÃ§Ã£o", {
-          description: "Mantivemos unidades pÃºblicas prÃ³ximas cadastradas.",
+        toast.error("Não foi possível atualizar unidades pela localização", {
+          description: "Mantivemos unidades públicas próximas cadastradas.",
         });
       });
   };
 
-  const handleLocationSearch = async (event: FormEvent<HTMLFormElement>) => {
+  const handleCitySubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const query = locationQuery.trim();
     if (!query) return;
@@ -812,8 +824,8 @@ export default function App() {
       }
 
       const nextLocation = { lat: place.lat, lng: place.lng };
-      setSearchedLocation(nextLocation);
       setUserLocation(nextLocation);
+      setNeedsCityPrompt(false);
       setSelectedUnit(null);
       const data = await fetchHealthUnits(nextLocation);
       if (Array.isArray(data.units) && data.units.length > 0) {
@@ -823,11 +835,11 @@ export default function App() {
         });
       } else {
         toast.error("Nenhuma unidade local encontrada", {
-          description: "Tente uma cidade, bairro ou endereco proximo.",
+          description: "Tente informar a cidade com UF, por exemplo: Recife, PE.",
         });
       }
     } catch {
-      toast.error("Nao foi possivel buscar essa localidade");
+      toast.error("Não foi possível buscar essa cidade");
     } finally {
       setLocationSearchLoading(false);
     }
@@ -838,7 +850,7 @@ export default function App() {
     setSelectedUnit(null);
     setPanel("chat");
     toast.success("Triagem iniciada", {
-      description: "Texto, Ã¡udio, foto e perguntas rÃ¡pidas disponÃ­veis.",
+      description: "Texto, áudio, foto e perguntas rápidas disponíveis.",
     });
   };
 
@@ -886,8 +898,8 @@ export default function App() {
     } catch {
       setTriageResult({ ...genericFallbackTriage, recommendedUnitId: allUnits[0]?.id || genericFallbackTriage.recommendedUnitId });
       setRecommendedUnitId(allUnits[0]?.id || genericFallbackTriage.recommendedUnitId);
-      toast.error("Usando recomendaÃ§Ã£o local de seguranÃ§a", {
-        description: "A API de IA nÃ£o respondeu. Mantivemos o fluxo de urgÃªncia.",
+      toast.error("Usando recomendação local de segurança", {
+        description: "A API de IA não respondeu. Mantivemos o fluxo de urgência.",
       });
     } finally {
       setTriageLoading(false);
@@ -910,11 +922,11 @@ export default function App() {
             units={allUnits}
             selectedUnitId={selectedUnit?.id}
             showRouteToId={routeUnit?.id}
-            focusLocation={searchedLocation}
             onLocationChange={handleLocationChange}
             onLocationError={() => {
-              toast.error("LocalizaÃ§Ã£o indisponÃ­vel", {
-                description: "Selecione uma unidade no mapa ou libere a permissÃ£o do navegador.",
+              setNeedsCityPrompt(true);
+              toast.error("Localização indisponível", {
+                description: "Informe sua cidade para carregarmos unidades públicas locais.",
               });
             }}
             onSelectUnit={(unit) => {
@@ -923,21 +935,14 @@ export default function App() {
             }}
           />
 
-          <form
-            className="absolute left-3 top-3 z-[650] flex w-[min(520px,calc(100%-5.5rem))] items-center gap-2 rounded-2xl border bg-card/95 p-2 shadow-xl backdrop-blur md:left-4 md:top-4"
-            onSubmit={handleLocationSearch}
-          >
-            <Search className="ml-2 size-5 shrink-0 text-accent" />
-            <input
+          {needsCityPrompt && !userLocation && (
+            <CityPromptPanel
               value={locationQuery}
-              onChange={(event) => setLocationQuery(event.target.value)}
-              className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
-              placeholder="Buscar cidade, bairro ou endereco"
+              loading={locationSearchLoading}
+              onChange={setLocationQuery}
+              onSubmit={handleCitySubmit}
             />
-            <Button size="sm" className="rounded-xl" disabled={locationSearchLoading}>
-              {locationSearchLoading ? "Buscando" : "Buscar"}
-            </Button>
-          </form>
+          )}
 
 
           {panel === "alerts" && <AlertsPanel onClose={() => setPanel(null)} onOpenChat={() => handleStartTriage("quick")} />}
@@ -994,6 +999,3 @@ export default function App() {
     </ThemeProvider>
   );
 }
-
-
-
