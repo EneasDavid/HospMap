@@ -44,6 +44,7 @@ interface TriagePayload {
   text: string;
   mode: TriageMode;
   attachments: TriageAttachment[];
+  language?: "PT" | "EN" | "ES";
 }
 
 interface TriageResult {
@@ -326,6 +327,8 @@ function ChatPanel({
     mediaRecorderRef.current?.stop();
   };
 
+  const defaultChatLanguage = (import.meta.env.VITE_CHAT_LANGUAGE || "PT").toUpperCase() as "PT" | "EN" | "ES";
+
   const hasAudio = attachments.some((item) => item.kind === "audio");
   const hasImage = attachments.some((item) => item.kind === "image");
   const photoAttachment = attachments.find((item) => item.kind === "image");
@@ -366,18 +369,6 @@ function ChatPanel({
           </Bubble>
         ))}
         <div className="space-y-3 rounded-3xl border bg-background p-4 shadow-sm">
-          <div className="grid grid-cols-3 gap-2">
-            {["PT", "EN", "ES"].map((language) => (
-              <Button
-                key={language}
-                variant="outline"
-                className="rounded-2xl"
-                onClick={() => setMessage((current) => `${current}${current ? "\n" : ""}Responder em ${language}. `)}
-              >
-                {language}
-              </Button>
-            ))}
-          </div>
           <div className="space-y-2">
             {triageQuestions.map((question) => (
               <button
@@ -442,7 +433,7 @@ function ChatPanel({
                 setMessages((prev) => [...prev, { id: `attachment-${Date.now()}`, side: "right", text: attachmentText }]);
               }
               toast("Analisando...", { icon: "⏳" });
-              onAnalyze({ text: message, mode: "auto", attachments });
+              onAnalyze({ text: message, mode: "auto", attachments, language: defaultChatLanguage });
               setMessage("");
               setAttachments([]);
             }}

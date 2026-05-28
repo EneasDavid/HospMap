@@ -32,6 +32,14 @@ OPENAI_TRIAGE_MODEL=gpt-4o-mini
 OPENAI_TRANSCRIPTION_MODEL=gpt-4o-mini-transcribe
 ```
 
+Para definir o idioma de resposta do chat globalmente, use a variável de ambiente do Vite:
+
+```bash
+VITE_CHAT_LANGUAGE=PT
+```
+
+Os valores suportados são `PT`, `EN` e `ES`. Se não definida, o idioma padrão será `PT`.
+
 ## Deploy na Vercel
 
 1. Importe este repositório/projeto na Vercel.

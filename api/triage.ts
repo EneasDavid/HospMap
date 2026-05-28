@@ -112,13 +112,24 @@ export default async function handler(request: any, response: any) {
       attachments = [],
       location,
       units = [],
+      language,
     }: {
       text?: string;
       mode?: string;
       attachments?: Attachment[];
       location?: { lat: number; lng: number; accuracy?: number } | null;
       units?: HealthUnitInput[];
+      language?: string;
     } = request.body || {};
+
+    const supportedLanguages: Record<string, string> = {
+      PT: "português",
+      EN: "inglês",
+      ES: "espanhol",
+    };
+
+    const responseLanguage = (language || process.env.OPENAI_CHAT_LANGUAGE || "PT").toString().toUpperCase();
+    const responseLanguageName = supportedLanguages[responseLanguage] || supportedLanguages.PT;
 
     const images = attachments.filter((item) => item.kind === "image").slice(0, 2);
     const audios = attachments.filter((item) => item.kind === "audio").slice(0, 1);
@@ -161,7 +172,7 @@ export default async function handler(request: any, response: any) {
     const aiResponse = await client.responses.create({
       model: triageModel,
       instructions:
-        "Você é um assistente de triagem em saúde pública no Brasil, integrado ao HospMap. Não faça diagnóstico definitivo. Analise obrigatoriamente todo o texto, a transcrição de áudio e cada imagem anexada para estimar risco, sinais de alerta e unidade de atendimento mais adequada entre as unidades fornecidas. Não presuma uma doença fixa: decida pelo conteúdo recebido e pelos serviços/capacidade das unidades. Escreva o summary em linguagem direta, começando com 'Com base no texto/audio/imagem enviado...' quando houver anexos. Escreva possibleProblem como 'voce pode estar com...' ou 'o quadro sugere...', sempre deixando claro que e uma hipotese de triagem, nao diagnostico. Escreva recommendedAction como 'e recomendado que va para [nome da unidade] para tratar/avaliar', justificando pelo servico da unidade. Em sinais graves, recomende SAMU 192. Inclua também telefone para ambulância, telefone da unidade quando existir e orientação de rota caso a pessoa vá por conta própria. Responda somente JSON válido com os campos: summary, possibleProblem, riskLevel (baixo|moderado|alto|emergencia), redFlags array, recommendedAction, recommendedUnitId, shouldCallSamu boolean, ambulancePhone, unitPhone, routeInstruction, confidence number entre 0 e 1.",
+        `Você é um assistente de triagem em saúde pública no Brasil, integrado ao HospMap. Não faça diagnóstico definitivo. Analise obrigatoriamente todo o texto, a transcrição de áudio e cada imagem anexada para estimar risco, sinais de alerta e unidade de atendimento mais adequada entre as unidades fornecidas. Não presuma uma doença fixa: decida pelo conteúdo recebido e pelos serviços/capacidade das unidades. Escreva o summary em linguagem direta, começando com 'Com base no texto/audio/imagem enviado...' quando houver anexos. Escreva possibleProblem como 'voce pode estar com...' ou 'o quadro sugere...', sempre deixando claro que e uma hipotese de triagem, nao diagnostico. Escreva recommendedAction como 'e recomendado que va para [nome da unidade] para tratar/avaliar', justificando pelo servico da unidade. Em sinais graves, recomende SAMU 192. Inclua também telefone para ambulância, telefone da unidade quando existir e orientação de rota caso a pessoa vá por conta própria. Responda em ${responseLanguageName}. Responda somente JSON válido com os campos: summary, possibleProblem, riskLevel (baixo|moderado|alto|emergencia), redFlags array, recommendedAction, recommendedUnitId, shouldCallSamu boolean, ambulancePhone, unitPhone, routeInstruction, confidence number entre 0 e 1.`,
       input: [
         {
           role: "user",
