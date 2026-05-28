@@ -143,6 +143,7 @@ function UnitBottomSheet({
   onClose: () => void;
   onRoute: () => void;
 }) {
+  const occupancyPct = Math.round((unit.currentOccupancy / unit.capacity) * 100);
   return (
     <Card className="fixed inset-x-3 bottom-24 z-40 max-h-[calc(100dvh-7.5rem)] overflow-auto rounded-3xl border-2 bg-card/95 p-4 shadow-2xl backdrop-blur md:left-auto md:right-6 md:w-[380px]">
       <div className="flex items-start justify-between gap-3">
@@ -160,7 +161,11 @@ function UnitBottomSheet({
         <Metric label="Ocupação" value={`${Math.round((unit.currentOccupancy / unit.capacity) * 100)}%`} />
         <Metric label="Rota" value={unit.routeTime} />
       </div>
-      <Progress value={(unit.currentOccupancy / unit.capacity) * 100} className="mt-4 h-2" />
+      <Progress
+        value={(unit.currentOccupancy / unit.capacity) * 100}
+        data-color={occupancyPct >= 85 ? "red" : occupancyPct >= 60 ? "yellow" : "green"}
+        className="mt-4 h-2"
+      />
       <div className="mt-4 flex flex-wrap gap-2">
         {unit.specialties.map((item) => (
           <Badge key={item} variant="secondary">{item}</Badge>
@@ -430,7 +435,10 @@ function ChatPanel({
             size="icon"
             className="rounded-full bg-[#0a7f3f] text-white hover:bg-[#0a7f3f]/90"
             disabled={!canSend || isRecording}
-            onClick={() => onAnalyze({ text: message, mode, attachments })}
+            onClick={() => {
+              toast("Enviando triagem...");
+              onAnalyze({ text: message, mode, attachments });
+            }}
           >
             <Send className="size-4 text-white" />
           </Button>

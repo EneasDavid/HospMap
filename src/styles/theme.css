@@ -136,13 +136,14 @@
     touch-action: manipulation;
   }
 
-  :root body,
-  :root .bg-card,
-  :root .bg-background,
-  :root .text-foreground,
-  :root .text-muted-foreground,
-  :root [class*="text-muted-foreground"] {
-    color: #000000;
+  /* Use theme variable for text color so light/dark follow --foreground */
+  body,
+  .bg-card,
+  .bg-background,
+  .text-foreground,
+  .text-muted-foreground,
+  [class*="text-muted-foreground"] {
+    color: var(--foreground);
   }
 
   #root {
