@@ -235,14 +235,24 @@ function OnboardingPanel({ onClose }: { onClose: () => void }) {
   );
 }
 
+interface ChatMessage {
+  id: string;
+  side: "left" | "right";
+  text: string;
+}
+
 function ChatPanel({
   mode,
   onClose,
   onAnalyze,
+  messages,
+  setMessages,
 }: {
   mode: TriageMode;
   onClose: () => void;
   onAnalyze: (payload: TriagePayload) => void;
+  messages: ChatMessage[];
+  setMessages: (messages: ChatMessage[] | ((prev: ChatMessage[]) => ChatMessage[])) => void;
 }) {
   const imageInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
@@ -360,7 +370,11 @@ function ChatPanel({
       </div>
 
       <div className="max-h-[34dvh] space-y-3 overflow-auto bg-[#eef5f1] p-4 dark:bg-[#071019] md:max-h-[28dvh]">
-        {/* Chat inicia limpo por solicitação do usuário. Conteúdo e mensagens serão adicionados pelo fluxo de envio */}
+        {messages.map((msg) => (
+          <Bubble key={msg.id} side={msg.side}>
+            {msg.text}
+          </Bubble>
+        ))}
         {(mode === "quick" || mode === "translate") && (
           <div className="space-y-2">
             {mode === "translate" && (
@@ -434,8 +448,13 @@ function ChatPanel({
             className="rounded-full bg-[#0a7f3f] text-white hover:bg-[#0a7f3f]/90"
             disabled={!canSend || isRecording}
             onClick={() => {
-              toast("Enviando triagem...");
+              if (message.trim()) {
+                setMessages((prev) => [...prev, { id: `user-${Date.now()}`, side: "right", text: message }]);
+              }
+              toast("Analisando...", { icon: "⏳" });
               onAnalyze({ text: message, mode, attachments });
+              setMessage("");
+              setAttachments([]);
             }}
           >
             <Send className="size-4 text-white" />
@@ -660,6 +679,9 @@ export default function App() {
   const [unreadAlerts, setUnreadAlerts] = useState(alertItems.length);
   const [recommendedUnitId, setRecommendedUnitId] = useState("hge");
   const [allUnits, setAllUnits] = useState<HealthUnit[]>(healthUnits);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([
+    { id: "intro", side: "left", text: "Olá. Sou a IA de triagem do HospMap. Descreva seus sintomas, o que te incomoda ou qualquer informação relevante (ex: 'fui picado por um escorpião', 'febre alta'). Vou analisar e indicar a unidade mais apropriada." },
+  ]);
   const recommendedUnit = useMemo(() => allUnits.find((unit) => unit.id === recommendedUnitId) ?? allUnits[0] ?? healthUnits[0], [allUnits, recommendedUnitId]);
   const routeUnit = panel === "route" ? recommendedUnit : null;
 

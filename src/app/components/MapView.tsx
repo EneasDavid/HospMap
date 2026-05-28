@@ -499,15 +499,15 @@ export function MapView({
 
       <Card className={`absolute bottom-16 left-3 z-[500] max-w-[calc(100%-1.5rem)] rounded-2xl border bg-card/95 p-3 shadow-xl backdrop-blur md:bottom-4 md:left-4 md:block md:max-w-[calc(100%-260px)] ${legendOpen ? "block" : "hidden"}`}>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <span className="flex items-center gap-2 text-sm"><span className="size-3 rounded-full bg-[#22c55e]" />Normal</span>
-          <span className="flex items-center gap-2 text-sm"><span className="size-3 rounded-full bg-[#eab308]" />Alta demanda</span>
-          <span className="flex items-center gap-2 text-sm"><span className="size-3 rounded-full bg-[#ef4444]" />Lotado</span>
+          <span className="flex items-center gap-2 text-sm text-foreground"><span className="size-3 rounded-full bg-[#22c55e]" />Normal</span>
+          <span className="flex items-center gap-2 text-sm text-foreground"><span className="size-3 rounded-full bg-[#eab308]" />Alta demanda</span>
+          <span className="flex items-center gap-2 text-sm text-foreground"><span className="size-3 rounded-full bg-[#ef4444]" />Lotado</span>
           <span className="flex items-center gap-2 text-sm text-red-600 dark:text-red-300"><AlertTriangle className="size-4" />Risco</span>
           <span className="flex items-center gap-2 text-sm text-[#5B4DFF]"><Navigation2 className="size-4" />Sua posição</span>
-          <span className="hidden items-center gap-2 text-sm text-muted-foreground sm:flex"><Cross className="size-4" />UBS</span>
-          <span className="hidden items-center gap-2 text-sm text-muted-foreground sm:flex"><Building2 className="size-4" />Hospital/UPA</span>
-          <span className="hidden items-center gap-2 text-sm text-muted-foreground sm:flex"><Pill className="size-4" />Farmácia</span>
-          <span className="hidden items-center gap-2 text-sm text-muted-foreground sm:flex"><Syringe className="size-4" />Vacinação</span>
+          <span className="hidden items-center gap-2 text-sm text-foreground sm:flex"><Cross className="size-4" />UBS</span>
+          <span className="hidden items-center gap-2 text-sm text-foreground sm:flex"><Building2 className="size-4" />Hospital/UPA</span>
+          <span className="hidden items-center gap-2 text-sm text-foreground sm:flex"><Pill className="size-4" />Farmácia</span>
+          <span className="hidden items-center gap-2 text-sm text-foreground sm:flex"><Syringe className="size-4" />Vacinação</span>
         </div>
       </Card>
 
