@@ -1,9 +1,5 @@
 import OpenAI, { toFile } from "openai";
 
-export const config = {
-  runtime: "nodejs",
-};
-
 type Attachment = {
   kind: "image" | "audio";
   name: string;
@@ -26,11 +22,7 @@ type HealthUnitInput = {
   routeTime: string;
 };
 
-const client = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY,
-});
-
-const triageModel = process.env.OPENAI_TRIAGE_MODEL || "gpt-5.2";
+const triageModel = process.env.OPENAI_TRIAGE_MODEL || "gpt-4o-mini";
 const transcriptionModel = process.env.OPENAI_TRANSCRIPTION_MODEL || "gpt-4o-mini-transcribe";
 
 const fallback = {
@@ -73,6 +65,10 @@ export default async function handler(request: any, response: any) {
   }
 
   try {
+    const client = new OpenAI({
+      apiKey: process.env.OPENAI_API_KEY,
+    });
+
     const {
       text,
       mode,

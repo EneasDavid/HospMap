@@ -9,11 +9,27 @@ npm install
 npm run dev
 ```
 
+Para testar a função serverless `/api/triage` localmente, use:
+
+```bash
+npx vercel dev
+```
+
 ## Build de produção
 
 ```bash
 npm run build
 npm run preview
+```
+
+## Variáveis de ambiente
+
+Configure na Vercel e no GitHub Actions:
+
+```bash
+OPENAI_API_KEY=sk-...
+OPENAI_TRIAGE_MODEL=gpt-4o-mini
+OPENAI_TRANSCRIPTION_MODEL=gpt-4o-mini-transcribe
 ```
 
 ## Deploy na Vercel
@@ -22,6 +38,11 @@ npm run preview
 2. Use as configurações automáticas do Vite ou mantenha:
    - Build Command: `npm run build`
    - Output Directory: `dist`
-3. Publique.
+3. Adicione `OPENAI_API_KEY` nas variáveis de ambiente da Vercel.
+4. Publique.
 
 O arquivo `vercel.json` já define o framework Vite, o diretório de saída e fallback para `index.html`.
+
+## CI/CD
+
+O workflow `.github/workflows/ci-cd.yml` roda `npm ci` e `npm run build` em pull requests e pushes. O deploy de produção fica com a integração nativa da Vercel conectada ao repositório, evitando dois deploys concorrentes.
