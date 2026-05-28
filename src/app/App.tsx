@@ -1,0 +1,434 @@
+import { useMemo, useState } from "react";
+import {
+  AlertTriangle,
+  ArrowRight,
+  Camera,
+  CheckCircle2,
+  FileAudio,
+  MessageCircle,
+  Mic,
+  Navigation,
+  Phone,
+  Send,
+  ShieldAlert,
+  Signal,
+  Sparkles,
+  Syringe,
+  WifiOff,
+  X,
+} from "lucide-react";
+import { ThemeProvider } from "./components/ThemeProvider";
+import { FloatingActionButton } from "./components/FloatingActionButton";
+import { Header } from "./components/Header";
+import { HealthUnit, healthUnits, MapView } from "./components/MapView";
+import { Badge } from "./components/ui/badge";
+import { Button } from "./components/ui/button";
+import { Card } from "./components/ui/card";
+import { Progress } from "./components/ui/progress";
+import { Toaster } from "./components/ui/sonner";
+import { toast } from "sonner";
+
+type Panel = "onboarding" | "chat" | "analysis" | "recommendation" | "alerts" | "offline" | "route" | null;
+type TriageMode = "text" | "audio" | "quick" | "translate";
+
+const meningitisQuestions = [
+  "Febre alta começou há menos de 24h?",
+  "Há rigidez na nuca, manchas roxas ou confusão mental?",
+  "Teve contato com caso suspeito na escola, trabalho ou residência?",
+];
+
+const alertItems = [
+  {
+    title: "Risco de contaminação por meningite",
+    area: "Jacintinho, Farol e entorno",
+    level: "alto",
+    text: "Procure atendimento imediato se houver febre alta, rigidez na nuca, vômitos persistentes, sonolência intensa ou manchas na pele.",
+  },
+  {
+    title: "Vacinação meningocócica disponível",
+    area: "UBS Jacintinho e UBS Ponta Verde",
+    level: "vacina",
+    text: "Doses para público elegível hoje. Leve documento, cartão SUS e caderneta de vacinação.",
+  },
+  {
+    title: "Atualização de medicamentos",
+    area: "Farmácia Popular Centro",
+    level: "info",
+    text: "Reposição de medicamentos para hipertensão e diabetes confirmada nesta manhã.",
+  },
+];
+
+function UnitBottomSheet({
+  unit,
+  onClose,
+  onRoute,
+}: {
+  unit: HealthUnit;
+  onClose: () => void;
+  onRoute: () => void;
+}) {
+  return (
+    <Card className="fixed inset-x-3 bottom-24 z-40 max-h-[calc(100dvh-7.5rem)] overflow-auto rounded-3xl border-2 bg-card/95 p-4 shadow-2xl backdrop-blur md:left-auto md:right-6 md:w-[380px]">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <Badge className="mb-2 bg-[#003B8E] text-white hover:bg-[#003B8E]">{unit.type}</Badge>
+          <h2 className="text-lg leading-tight">{unit.name}</h2>
+          <p className="text-sm text-muted-foreground">{unit.address}</p>
+        </div>
+        <Button size="icon" variant="ghost" className="rounded-full" onClick={onClose}>
+          <X className="size-5" />
+        </Button>
+      </div>
+      <div className="mt-4 grid grid-cols-3 gap-2">
+        <Metric label="Espera" value={`${unit.waitTime} min`} />
+        <Metric label="Ocupação" value={`${Math.round((unit.currentOccupancy / unit.capacity) * 100)}%`} />
+        <Metric label="Rota" value={unit.routeTime} />
+      </div>
+      <Progress value={(unit.currentOccupancy / unit.capacity) * 100} className="mt-4 h-2" />
+      <div className="mt-4 flex flex-wrap gap-2">
+        {unit.specialties.map((item) => (
+          <Badge key={item} variant="secondary">{item}</Badge>
+        ))}
+      </div>
+      <div className="mt-4 grid grid-cols-2 gap-2 text-sm">
+        <div className="rounded-2xl bg-muted p-3">
+          <p className="font-medium">Vacinas</p>
+          <p className="text-muted-foreground">{unit.vaccines.length ? unit.vaccines.join(", ") : "Não aplicável"}</p>
+        </div>
+        <div className="rounded-2xl bg-muted p-3">
+          <p className="font-medium">Medicamentos</p>
+          <p className="text-muted-foreground">{unit.medicines.join(", ")}</p>
+        </div>
+      </div>
+      <Button className="mt-4 w-full rounded-2xl bg-accent shadow-lg shadow-accent/20 hover:bg-accent/90" onClick={onRoute}>
+        <Navigation className="mr-2 size-4" />
+        Navegar até a unidade
+      </Button>
+    </Card>
+  );
+}
+
+function Metric({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-2xl bg-muted p-3 text-center">
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <p className="font-medium text-primary dark:text-white">{value}</p>
+    </div>
+  );
+}
+
+function OnboardingPanel({ onClose }: { onClose: () => void }) {
+  return (
+    <Card className="fixed inset-x-3 top-20 z-40 max-h-[calc(100dvh-6rem)] overflow-auto rounded-3xl border-2 bg-card/95 p-4 shadow-2xl backdrop-blur md:left-6 md:right-auto md:w-[360px]">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <Badge className="mb-2 bg-accent text-white hover:bg-accent">Meu SUS Digital</Badge>
+          <h2 className="text-lg leading-tight">Triagem inteligente com mapa em primeiro lugar</h2>
+          <p className="mt-1 text-sm text-muted-foreground">Veja lotação, vacinas, medicamentos, risco epidemiológico e rota antes de iniciar atendimento.</p>
+        </div>
+        <Button size="icon" variant="ghost" className="rounded-full" onClick={onClose}>
+          <X className="size-5" />
+        </Button>
+      </div>
+      <div className="mt-4 space-y-2">
+        {[
+          ["Mapa real de Maceió", "UBS, UPAs, hospitais, farmácias e SAMU em tempo real."],
+          ["Anamnese por IA", "Texto, áudio, foto, perguntas rápidas e tradução multilíngue."],
+          ["Fluxo seguro", "Casos graves destacam SAMU 192 e unidade de emergência."],
+        ].map(([title, text]) => (
+          <div key={title} className="flex gap-3 rounded-2xl bg-muted p-3">
+            <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-[#22c55e]" />
+            <div>
+              <p className="font-medium">{title}</p>
+              <p className="text-sm text-muted-foreground">{text}</p>
+            </div>
+          </div>
+        ))}
+      </div>
+      <Button className="mt-4 w-full rounded-2xl bg-primary hover:bg-primary/90" onClick={onClose}>
+        Começar pelo mapa
+      </Button>
+    </Card>
+  );
+}
+
+function ChatPanel({
+  mode,
+  onClose,
+  onAnalyze,
+}: {
+  mode: TriageMode;
+  onClose: () => void;
+  onAnalyze: () => void;
+}) {
+  const helper = {
+    text: "Descreva seus sintomas",
+    audio: "Grave um relato",
+    quick: "Responda perguntas rápidas",
+    translate: "Escolha idioma e descreva sintomas",
+  }[mode];
+
+  return (
+    <Card className="fixed inset-x-0 bottom-0 z-50 mx-auto flex h-[82dvh] max-w-[520px] flex-col rounded-t-[2rem] border-2 bg-card shadow-2xl md:inset-y-6 md:right-6 md:left-auto md:h-auto md:rounded-[2rem]">
+      <div className="flex items-center justify-between border-b p-4">
+        <div className="flex items-center gap-3">
+          <div className="grid size-11 place-items-center rounded-full bg-[#075E54] text-white">
+            <MessageCircle className="size-5" />
+          </div>
+          <div>
+            <h2 className="text-base">Triagem SUS IA</h2>
+            <p className="text-xs text-muted-foreground">online • {helper}</p>
+          </div>
+        </div>
+        <Button size="icon" variant="ghost" className="rounded-full" onClick={onClose}>
+          <X className="size-5" />
+        </Button>
+      </div>
+
+      <div className="flex-1 space-y-3 overflow-auto bg-[#eef5f1] p-4 dark:bg-[#071019]">
+        <Bubble side="left">Olá. Sou a IA de triagem integrada ao Meu SUS Digital. Posso avaliar risco e indicar a unidade responsável.</Bubble>
+        <Bubble side="right">Febre alta, dor de cabeça forte e rigidez na nuca. Moro no Jacintinho e recebi alerta de meningite.</Bubble>
+        <Bubble side="left">Entendi. Esses sinais podem indicar gravidade. Vou fazer uma anamnese rápida e priorizar emergência se necessário.</Bubble>
+        <div className="space-y-2">
+          {meningitisQuestions.map((question) => (
+            <button key={question} className="w-full rounded-2xl border bg-background p-3 text-left text-sm shadow-sm">
+              {question}
+            </button>
+          ))}
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <Button variant="secondary" className="min-w-0 rounded-2xl text-sm"><FileAudio className="mr-2 size-4" />Áudio</Button>
+          <Button variant="secondary" className="min-w-0 rounded-2xl text-sm"><Camera className="mr-2 size-4" />Foto</Button>
+        </div>
+      </div>
+
+      <div className="border-t p-3">
+        <div className="flex items-center gap-2 rounded-full bg-muted p-2">
+          <Button size="icon" variant="ghost" className="rounded-full"><Camera className="size-5" /></Button>
+          <Button size="icon" variant="ghost" className="rounded-full"><Mic className="size-5" /></Button>
+          <div className="min-w-0 flex-1 truncate px-2 text-sm text-muted-foreground">Mensagem, áudio ou foto...</div>
+          <Button size="icon" className="rounded-full bg-[#25D366] hover:bg-[#25D366]/90" onClick={onAnalyze}>
+            <Send className="size-4 text-white" />
+          </Button>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+function Bubble({ side, children }: { side: "left" | "right"; children: string }) {
+  return (
+    <div className={`flex ${side === "right" ? "justify-end" : "justify-start"}`}>
+      <div className={`max-w-[82%] rounded-2xl px-3 py-2 text-sm shadow-sm ${side === "right" ? "bg-[#dcf8c6] text-black" : "bg-background text-foreground"}`}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function AnalysisPanel({ onDone }: { onDone: () => void }) {
+  return (
+    <Card className="fixed left-1/2 top-1/2 z-50 w-[min(92vw,420px)] -translate-x-1/2 -translate-y-1/2 rounded-[2rem] border-2 bg-card/95 p-6 text-center shadow-2xl backdrop-blur">
+      <div className="mx-auto grid size-20 place-items-center rounded-full bg-accent/10 shadow-[0_0_40px_rgba(91,77,255,0.28)]">
+        <Sparkles className="size-9 animate-pulse text-accent" />
+      </div>
+      <h2 className="mt-4 text-xl">Análise inteligente em andamento</h2>
+      <p className="mt-1 text-sm text-muted-foreground">Cruzando sintomas, área de risco de meningite, lotação das unidades e capacidade operacional.</p>
+      <div className="mt-5 space-y-3 text-left text-sm">
+        <Step done text="Sintomas graves identificados" />
+        <Step done text="Risco epidemiológico regional ativo" />
+        <Step text="Selecionando unidade responsável" />
+      </div>
+      <Progress value={78} className="mt-5 h-2" />
+      <Button className="mt-5 w-full rounded-2xl bg-accent hover:bg-accent/90" onClick={onDone}>
+        Ver recomendação
+      </Button>
+    </Card>
+  );
+}
+
+function Step({ text, done = false }: { text: string; done?: boolean }) {
+  return (
+    <div className="flex items-center gap-2 rounded-2xl bg-muted p-3">
+      {done ? <CheckCircle2 className="size-4 text-[#22c55e]" /> : <Signal className="size-4 animate-pulse text-accent" />}
+      <span>{text}</span>
+    </div>
+  );
+}
+
+function RecommendationPanel({ unit, onRoute, onClose }: { unit: HealthUnit; onRoute: () => void; onClose: () => void }) {
+  return (
+    <Card className="fixed inset-x-3 bottom-24 z-40 max-h-[calc(100dvh-7.5rem)] overflow-auto rounded-3xl border-2 bg-card/95 p-4 shadow-2xl backdrop-blur md:left-6 md:right-auto md:w-[390px]">
+      <div className="flex items-start justify-between">
+        <Badge className="bg-red-600 text-white hover:bg-red-600">Risco alto</Badge>
+        <Button size="icon" variant="ghost" className="rounded-full" onClick={onClose}><X className="size-5" /></Button>
+      </div>
+      <h2 className="mt-3 text-xl leading-tight">Recomendação automática</h2>
+      <p className="mt-1 text-sm text-muted-foreground">Pelos sintomas compatíveis com alerta de meningite, a IA recomenda atendimento de urgência com suporte hospitalar.</p>
+      <div className="mt-4 rounded-3xl border bg-background p-4">
+        <p className="text-sm text-muted-foreground">Unidade indicada</p>
+        <h3 className="text-lg">{unit.name}</h3>
+        <p className="text-sm text-muted-foreground">{unit.specialties.join(" • ")}</p>
+        <div className="mt-3 grid grid-cols-3 gap-2">
+          <Metric label="Espera" value={`${unit.waitTime} min`} />
+          <Metric label="Rota" value={unit.routeTime} />
+          <Metric label="Cap." value={`${Math.round((unit.currentOccupancy / unit.capacity) * 100)}%`} />
+        </div>
+      </div>
+      <div className="mt-3 rounded-3xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-700 dark:text-red-200">
+        <AlertTriangle className="mr-2 inline size-4" />
+        Em caso de desmaio, confusão mental, manchas roxas, falta de ar ou piora rápida, ligue para o SAMU 192.
+      </div>
+      <div className="mt-4 grid grid-cols-2 gap-2">
+        <Button variant="destructive" className="rounded-2xl"><Phone className="mr-2 size-4" />SAMU 192</Button>
+        <Button className="rounded-2xl bg-accent hover:bg-accent/90" onClick={onRoute}><Navigation className="mr-2 size-4" />Rota UPA</Button>
+      </div>
+    </Card>
+  );
+}
+
+function AlertsPanel({ onClose, onOpenChat }: { onClose: () => void; onOpenChat: () => void }) {
+  return (
+    <Card className="fixed inset-x-3 top-20 z-40 max-h-[calc(100dvh-6rem)] overflow-auto rounded-3xl border-2 bg-card/95 p-4 shadow-2xl backdrop-blur md:left-6 md:right-auto md:w-[390px]">
+      <div className="flex items-start justify-between">
+        <div>
+          <Badge className="mb-2 bg-accent text-white hover:bg-accent">Alertas regionais</Badge>
+          <h2 className="text-lg">Epidemiologia e vacinação</h2>
+        </div>
+        <Button size="icon" variant="ghost" className="rounded-full" onClick={onClose}><X className="size-5" /></Button>
+      </div>
+      <div className="mt-4 space-y-3">
+        {alertItems.map((item) => (
+          <div key={item.title} className="rounded-3xl border bg-background p-3">
+            <div className="flex gap-3">
+              <div className={`grid size-10 shrink-0 place-items-center rounded-full ${item.level === "alto" ? "bg-red-500/15 text-red-600" : item.level === "vacina" ? "bg-[#003B8E]/10 text-[#003B8E] dark:text-blue-200" : "bg-accent/10 text-accent"}`}>
+                {item.level === "alto" ? <ShieldAlert className="size-5" /> : item.level === "vacina" ? <Syringe className="size-5" /> : <AlertTriangle className="size-5" />}
+              </div>
+              <div>
+                <p className="font-medium">{item.title}</p>
+                <p className="text-xs text-muted-foreground">{item.area}</p>
+                <p className="mt-1 text-sm">{item.text}</p>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+      <Button className="mt-4 w-full rounded-2xl bg-primary hover:bg-primary/90" onClick={onOpenChat}>
+        Iniciar triagem a partir do alerta
+      </Button>
+    </Card>
+  );
+}
+
+function OfflinePanel({ onClose }: { onClose: () => void }) {
+  return (
+    <Card className="fixed inset-x-3 bottom-24 z-40 max-h-[calc(100dvh-7.5rem)] overflow-auto rounded-3xl border-2 bg-card/95 p-4 shadow-2xl backdrop-blur md:left-6 md:right-auto md:w-[360px]">
+      <div className="flex items-start justify-between">
+        <div className="flex gap-3">
+          <div className="grid size-11 place-items-center rounded-full bg-muted">
+            <WifiOff className="size-5 text-accent" />
+          </div>
+          <div>
+            <h2 className="text-lg">Modo offline</h2>
+            <p className="text-sm text-muted-foreground">Cartão SUS, rotas recentes, unidades salvas e checklist de sinais graves ficam disponíveis sem internet.</p>
+          </div>
+        </div>
+        <Button size="icon" variant="ghost" className="rounded-full" onClick={onClose}><X className="size-5" /></Button>
+      </div>
+    </Card>
+  );
+}
+
+function RoutePanel({ unit, onClose }: { unit: HealthUnit; onClose: () => void }) {
+  return (
+    <Card className="fixed inset-x-3 bottom-24 z-40 max-h-[calc(100dvh-7.5rem)] overflow-auto rounded-3xl border-2 bg-card/95 p-4 shadow-2xl backdrop-blur md:left-6 md:right-auto md:w-[390px]">
+      <div className="flex items-start justify-between">
+        <div>
+          <Badge className="mb-2 bg-accent text-white hover:bg-accent">Rota ativa</Badge>
+          <h2 className="text-lg leading-tight">{unit.name}</h2>
+          <p className="text-sm text-muted-foreground">Saindo de Jacintinho • chegada estimada em {unit.routeTime}</p>
+        </div>
+        <Button size="icon" variant="ghost" className="rounded-full" onClick={onClose}><X className="size-5" /></Button>
+      </div>
+      <div className="mt-4 space-y-2 text-sm">
+        {["Siga pela Av. Fernandes Lima", "Acesse a Av. Siqueira Campos", "Entrada de urgência sinalizada à direita"].map((step, index) => (
+          <div key={step} className="flex items-center gap-3 rounded-2xl bg-muted p-3">
+            <span className="grid size-7 place-items-center rounded-full bg-accent text-xs text-white">{index + 1}</span>
+            <span>{step}</span>
+          </div>
+        ))}
+      </div>
+      <Button className="mt-4 w-full rounded-2xl bg-primary hover:bg-primary/90">
+        Abrir navegação
+        <ArrowRight className="ml-2 size-4" />
+      </Button>
+    </Card>
+  );
+}
+
+export default function App() {
+  const [panel, setPanel] = useState<Panel>("onboarding");
+  const [triageMode, setTriageMode] = useState<TriageMode>("text");
+  const [selectedUnit, setSelectedUnit] = useState<HealthUnit | null>(null);
+  const recommendedUnit = useMemo(() => healthUnits.find((unit) => unit.id === "hge") ?? healthUnits[0], []);
+  const routeUnit = panel === "route" ? recommendedUnit : null;
+
+  const handleStartTriage = (mode: TriageMode) => {
+    setTriageMode(mode);
+    setSelectedUnit(null);
+    setPanel("chat");
+    toast.success("Triagem iniciada", {
+      description: "Texto, áudio, foto e perguntas rápidas disponíveis.",
+    });
+  };
+
+  return (
+    <ThemeProvider>
+      <div className="size-full min-h-dvh overflow-hidden bg-background text-foreground">
+        <Header onAlertsClick={() => setPanel(panel === "alerts" ? null : "alerts")} alertCount={5} />
+        <main className="relative h-[calc(100dvh-4rem)]">
+          <MapView
+            selectedUnitId={selectedUnit?.id}
+            showRouteToId={routeUnit?.id}
+            onSelectUnit={(unit) => {
+              setSelectedUnit(unit);
+              setPanel(null);
+            }}
+          />
+
+          <div className="pointer-events-none absolute left-4 right-20 top-[4.5rem] z-30 flex gap-2 overflow-x-auto pb-2 md:left-auto md:right-5 md:top-20 md:w-[420px]">
+            {[
+              ["Alertas", "alerts"],
+              ["Offline", "offline"],
+              ["Fluxo IA", "chat"],
+            ].map(([label, target]) => (
+              <Button
+                key={target}
+                size="sm"
+                variant="secondary"
+                className="pointer-events-auto shrink-0 rounded-full border bg-card/95 shadow-lg backdrop-blur"
+                onClick={() => target === "chat" ? handleStartTriage("text") : setPanel(target as Panel)}
+              >
+                {label}
+              </Button>
+            ))}
+          </div>
+
+          {panel === "onboarding" && <OnboardingPanel onClose={() => setPanel(null)} />}
+          {panel === "alerts" && <AlertsPanel onClose={() => setPanel(null)} onOpenChat={() => handleStartTriage("quick")} />}
+          {panel === "offline" && <OfflinePanel onClose={() => setPanel(null)} />}
+          {panel === "chat" && <ChatPanel mode={triageMode} onClose={() => setPanel(null)} onAnalyze={() => setPanel("analysis")} />}
+          {panel === "analysis" && <AnalysisPanel onDone={() => setPanel("recommendation")} />}
+          {panel === "recommendation" && <RecommendationPanel unit={recommendedUnit} onClose={() => setPanel(null)} onRoute={() => setPanel("route")} />}
+          {panel === "route" && <RoutePanel unit={recommendedUnit} onClose={() => setPanel(null)} />}
+          {selectedUnit && panel === null && (
+            <UnitBottomSheet unit={selectedUnit} onClose={() => setSelectedUnit(null)} onRoute={() => setPanel("route")} />
+          )}
+
+          <FloatingActionButton onStartTriage={handleStartTriage} />
+        </main>
+        <Toaster />
+      </div>
+    </ThemeProvider>
+  );
+}
