@@ -262,6 +262,9 @@ export function MapView({
   const layersRef = useRef<L.LayerGroup | null>(null);
   const tileRef = useRef<L.TileLayer | null>(null);
   const routeRef = useRef<L.Polyline | null>(null);
+  const onSelectUnitRef = useRef(onSelectUnit);
+  const onLocationChangeRef = useRef(onLocationChange);
+  const onLocationErrorRef = useRef(onLocationError);
   const [userLocation, setUserLocation] = useState<UserLocation | null>(null);
   const [locationStatus, setLocationStatus] = useState<"idle" | "asking" | "allowed" | "denied">("idle");
   const [showConsent, setShowConsent] = useState(() => !readLocationCookie());
@@ -269,10 +272,22 @@ export function MapView({
 
   const routeTarget = useMemo(() => units.find((unit) => unit.id === showRouteToId), [showRouteToId, units]);
 
+  useEffect(() => {
+    onSelectUnitRef.current = onSelectUnit;
+  }, [onSelectUnit]);
+
+  useEffect(() => {
+    onLocationChangeRef.current = onLocationChange;
+  }, [onLocationChange]);
+
+  useEffect(() => {
+    onLocationErrorRef.current = onLocationError;
+  }, [onLocationError]);
+
   const applyLocation = (location: UserLocation, shouldMove = true) => {
     setUserLocation(location);
     setLocationCookie(location);
-    onLocationChange?.(location);
+    onLocationChangeRef.current?.(location);
     if (shouldMove) {
       mapRef.current?.setView([location.lat, location.lng], 14, { animate: true });
     }
@@ -299,7 +314,7 @@ export function MapView({
       () => {
         setLocationStatus("denied");
         setShowConsent(false);
-        onLocationError?.();
+        onLocationErrorRef.current?.();
       },
       {
         enableHighAccuracy: true,
@@ -331,25 +346,29 @@ export function MapView({
     tileRef.current = tileLayer;
 
     const resizeMap = () => map.invalidateSize({ animate: false });
+    const resizeObserver = new ResizeObserver(resizeMap);
+    resizeObserver.observe(mapEl.current);
     requestAnimationFrame(resizeMap);
     window.setTimeout(resizeMap, 250);
+    window.setTimeout(resizeMap, 800);
     window.addEventListener("resize", resizeMap);
 
     const saved = readLocationCookie();
     if (saved) {
       setUserLocation(saved);
-      onLocationChange?.(saved);
+      onLocationChangeRef.current?.(saved);
       map.setView([saved.lat, saved.lng], 14);
     }
 
     return () => {
       window.removeEventListener("resize", resizeMap);
+      resizeObserver.disconnect();
       map.remove();
       mapRef.current = null;
       layersRef.current = null;
       tileRef.current = null;
     };
-  }, [onLocationChange]);
+  }, []);
 
   useEffect(() => {
     const layerGroup = layersRef.current;
@@ -369,7 +388,7 @@ export function MapView({
         Espera: ${unit.waitTime} min<br />
         Ocupação: ${unit.currentOccupancy}/${unit.capacity}
       `);
-      marker.on("click", () => onSelectUnit?.(unit));
+      marker.on("click", () => onSelectUnitRef.current?.(unit));
       marker.addTo(layerGroup);
     });
 
@@ -426,8 +445,9 @@ export function MapView({
   }, [routeTarget, userLocation]);
 
   return (
-    <div className="relative size-full overflow-hidden bg-[#dfe9f5] dark:bg-[#070B14]">
-      <div ref={mapEl} className="map-real size-full" aria-label="Mapa real de Maceió com unidades de saúde" />
+    <div className="relative h-full min-h-[calc(100dvh-4rem)] w-full overflow-hidden bg-[#dfe9f5] dark:bg-[#070B14]">
+      <div className="absolute inset-0 bg-[linear-gradient(135deg,#dbeafe,#e0f2fe_45%,#bae6fd)] dark:bg-[linear-gradient(135deg,#07111f,#0b1730_50%,#06121e)]" />
+      <div ref={mapEl} className="map-real absolute inset-0 z-0 size-full" aria-label="Mapa real de Maceió com unidades de saúde" />
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-background/5 via-transparent to-background/20 dark:from-[#070B14]/30 dark:to-[#070B14]/55" />
 
       <div className="absolute left-3 right-20 top-3 z-[500] flex flex-wrap items-center gap-2 sm:left-4 sm:right-auto sm:top-4">
