@@ -6,13 +6,12 @@ import { motion, AnimatePresence } from "motion/react";
 
 interface FloatingActionButtonProps {
   onStartTriage: (mode: "text" | "audio" | "photo" | "quick" | "translate") => void;
-  hidden?: boolean;
+  chatOpen?: boolean;
+  onFocusChat?: () => void;
 }
 
-export function FloatingActionButton({ onStartTriage, hidden = false }: FloatingActionButtonProps) {
+export function FloatingActionButton({ onStartTriage, chatOpen = false, onFocusChat }: FloatingActionButtonProps) {
   const [isOpen, setIsOpen] = useState(false);
-
-  if (hidden) return null;
 
   const options = [
     {
@@ -87,13 +86,19 @@ export function FloatingActionButton({ onStartTriage, hidden = false }: Floating
 
       <Button
         size="lg"
-        onClick={() => setIsOpen(!isOpen)}
+        onClick={() => {
+          if (chatOpen) {
+            onFocusChat?.();
+            return;
+          }
+          setIsOpen(!isOpen);
+        }}
         className={`h-14 rounded-full px-4 shadow-2xl shadow-accent/30 transition-all duration-300 dark:shadow-[0_0_26px_rgba(91,77,255,0.36)] ${
-          isOpen ? "bg-destructive hover:bg-destructive/90" : "bg-accent hover:bg-accent/90"
+          isOpen ? "bg-destructive hover:bg-destructive/90" : chatOpen ? "bg-[#075E54] hover:bg-[#075E54]/90" : "bg-accent hover:bg-accent/90"
         }`}
       >
         {isOpen ? <Plus className="mr-1 size-5 rotate-45" /> : <MessageCircle className="mr-2 size-5" />}
-        <span className="text-sm">Preciso de atendimento</span>
+        <span className="text-sm">{chatOpen ? "Chat aberto" : "Preciso de atendimento"}</span>
       </Button>
     </div>
   );

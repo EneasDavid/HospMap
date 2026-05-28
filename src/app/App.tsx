@@ -765,7 +765,11 @@ export default function App() {
             <UnitBottomSheet unit={selectedUnit} onClose={() => setSelectedUnit(null)} onRoute={() => setPanel("route")} />
           )}
 
-          <FloatingActionButton onStartTriage={handleStartTriage} hidden={panel !== null || selectedUnit !== null} />
+          <FloatingActionButton
+            onStartTriage={handleStartTriage}
+            chatOpen={panel === "chat"}
+            onFocusChat={() => setPanel("chat")}
+          />
         </main>
         <Toaster />
       </div>
