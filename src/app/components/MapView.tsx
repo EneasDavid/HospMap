@@ -294,6 +294,11 @@ export function MapView({
     mapRef.current = map;
     layersRef.current = layerGroup;
 
+    const resizeMap = () => map.invalidateSize({ animate: false });
+    requestAnimationFrame(resizeMap);
+    window.setTimeout(resizeMap, 250);
+    window.addEventListener("resize", resizeMap);
+
     const saved = readLocationCookie();
     if (saved) {
       setUserLocation(saved);
@@ -302,6 +307,7 @@ export function MapView({
     }
 
     return () => {
+      window.removeEventListener("resize", resizeMap);
       map.remove();
       mapRef.current = null;
       layersRef.current = null;
@@ -387,7 +393,7 @@ export function MapView({
       <div ref={mapEl} className="map-real size-full" aria-label="Mapa real de Maceió com unidades de saúde" />
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-background/5 via-transparent to-background/20 dark:from-[#070B14]/30 dark:to-[#070B14]/55" />
 
-      <div className="absolute left-4 top-4 z-[500] flex flex-wrap items-center gap-2">
+      <div className="absolute left-3 right-20 top-3 z-[500] flex flex-wrap items-center gap-2 sm:left-4 sm:top-4">
         <Badge className="gap-2 rounded-full bg-card/95 px-3 py-2 text-foreground shadow-lg backdrop-blur hover:bg-card">
           <MapPin className="size-4 text-[#003B8E] dark:text-[#8ea2ff]" />
           Maceió - AL
@@ -400,14 +406,14 @@ export function MapView({
       <Button
         size="icon"
         aria-label="Usar localização real do dispositivo"
-        className="absolute right-4 top-20 z-[500] size-12 rounded-full bg-card/95 text-foreground shadow-xl backdrop-blur hover:bg-card"
+        className="absolute right-3 top-3 z-[500] size-12 rounded-full bg-card/95 text-foreground shadow-xl backdrop-blur hover:bg-card sm:right-4 sm:top-4"
         onClick={requestDeviceLocation}
       >
         <LocateFixed className="size-5 text-[#5B4DFF]" />
       </Button>
 
       {showConsent && (
-        <Card className="absolute inset-x-3 top-36 z-[500] rounded-3xl border-2 bg-card/95 p-4 shadow-2xl backdrop-blur md:left-auto md:right-5 md:w-[360px]">
+        <Card className="absolute inset-x-3 top-24 z-[500] rounded-3xl border-2 bg-card/95 p-4 shadow-2xl backdrop-blur md:left-auto md:right-5 md:w-[360px]">
           <div className="flex gap-3">
             <ShieldAlert className="mt-0.5 size-5 shrink-0 text-accent" />
             <div>
@@ -429,12 +435,12 @@ export function MapView({
       )}
 
       {locationStatus === "denied" && (
-        <Card className="absolute inset-x-3 top-36 z-[500] rounded-3xl border-2 bg-card/95 p-3 text-sm shadow-xl backdrop-blur md:left-auto md:right-5 md:w-[340px]">
+        <Card className="absolute inset-x-3 top-24 z-[500] rounded-3xl border-2 bg-card/95 p-3 text-sm shadow-xl backdrop-blur md:left-auto md:right-5 md:w-[340px]">
           Não foi possível acessar a localização. Você ainda pode usar o mapa e selecionar unidades manualmente.
         </Card>
       )}
 
-      <Card className="absolute bottom-24 left-3 right-3 z-[500] rounded-2xl border bg-card/95 p-3 shadow-xl backdrop-blur md:bottom-4 md:left-4 md:right-auto md:max-w-[calc(100%-260px)]">
+      <Card className="absolute bottom-3 left-3 z-[500] max-w-[calc(100%-9.5rem)] rounded-2xl border bg-card/95 p-3 shadow-xl backdrop-blur md:bottom-4 md:left-4 md:max-w-[calc(100%-260px)]">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <span className="flex items-center gap-2 text-sm"><span className="size-3 rounded-full bg-[#22c55e]" />Normal</span>
           <span className="flex items-center gap-2 text-sm"><span className="size-3 rounded-full bg-[#eab308]" />Alta demanda</span>

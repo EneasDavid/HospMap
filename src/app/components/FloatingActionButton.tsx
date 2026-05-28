@@ -1,15 +1,18 @@
-import { Languages, MessageCircle, MessageSquare, Mic, Plus, Zap } from "lucide-react";
+import { Camera, Languages, MessageCircle, MessageSquare, Mic, Plus, Zap } from "lucide-react";
 import { Button } from "./ui/button";
 import { useState } from "react";
 import { Card } from "./ui/card";
 import { motion, AnimatePresence } from "motion/react";
 
 interface FloatingActionButtonProps {
-  onStartTriage: (mode: "text" | "audio" | "quick" | "translate") => void;
+  onStartTriage: (mode: "text" | "audio" | "photo" | "quick" | "translate") => void;
+  hidden?: boolean;
 }
 
-export function FloatingActionButton({ onStartTriage }: FloatingActionButtonProps) {
+export function FloatingActionButton({ onStartTriage, hidden = false }: FloatingActionButtonProps) {
   const [isOpen, setIsOpen] = useState(false);
+
+  if (hidden) return null;
 
   const options = [
     {
@@ -20,9 +23,15 @@ export function FloatingActionButton({ onStartTriage }: FloatingActionButtonProp
     },
     {
       icon: Mic,
-      label: "Conversar por Áudio",
+      label: "Gravar Áudio",
       mode: "audio" as const,
       color: "bg-[#5B4DFF] hover:bg-[#5B4DFF]/90",
+    },
+    {
+      icon: Camera,
+      label: "Enviar Foto",
+      mode: "photo" as const,
+      color: "bg-[#2563eb] hover:bg-[#2563eb]/90",
     },
     {
       icon: Zap,

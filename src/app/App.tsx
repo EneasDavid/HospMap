@@ -1,10 +1,11 @@
-import { ChangeEvent, useMemo, useRef, useState } from "react";
+import { ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
   Camera,
   CheckCircle2,
   FileAudio,
+  ImagePlus,
   MessageCircle,
   Mic,
   Navigation,
@@ -13,6 +14,7 @@ import {
   ShieldAlert,
   Signal,
   Sparkles,
+  Square,
   Syringe,
   WifiOff,
   X,
@@ -29,7 +31,7 @@ import { Toaster } from "./components/ui/sonner";
 import { toast } from "sonner";
 
 type Panel = "onboarding" | "chat" | "analysis" | "recommendation" | "alerts" | "offline" | "route" | null;
-type TriageMode = "text" | "audio" | "quick" | "translate";
+type TriageMode = "text" | "audio" | "photo" | "quick" | "translate";
 
 interface TriageAttachment {
   kind: "image" | "audio";
@@ -212,15 +214,41 @@ function ChatPanel({
   onAnalyze: (payload: TriagePayload) => void;
 }) {
   const imageInputRef = useRef<HTMLInputElement | null>(null);
-  const audioInputRef = useRef<HTMLInputElement | null>(null);
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<BlobPart[]>([]);
   const [message, setMessage] = useState("Febre alta, dor de cabeça forte e rigidez na nuca. Moro no Jacintinho e recebi alerta de meningite.");
   const [attachments, setAttachments] = useState<TriageAttachment[]>([]);
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const [cameraAvailable, setCameraAvailable] = useState(false);
   const helper = {
     text: "Descreva seus sintomas",
     audio: "Grave um relato",
+    photo: "Tire uma foto ou envie da galeria",
     quick: "Responda perguntas rápidas",
     translate: "Escolha idioma e descreva sintomas",
   }[mode];
+
+  useEffect(() => {
+    setCameraAvailable(Boolean(navigator.mediaDevices?.getUserMedia));
+  }, []);
+
+  useEffect(() => {
+    if (!isRecording) return;
+
+    const timer = window.setInterval(() => {
+      setRecordingSeconds((current) => current + 1);
+    }, 1000);
+
+    return () => window.clearInterval(timer);
+  }, [isRecording]);
+
+  useEffect(() => {
+    return () => {
+      mediaRecorderRef.current?.stream.getTracks().forEach((track) => track.stop());
+    };
+  }, []);
 
   const handleFile = async (event: ChangeEvent<HTMLInputElement>, kind: TriageAttachment["kind"]) => {
     const file = event.target.files?.[0];
@@ -231,8 +259,60 @@ function ChatPanel({
     event.target.value = "";
   };
 
+  const startRecording = async () => {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      toast.error("Microfone indisponível neste dispositivo");
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      audioChunksRef.current = [];
+
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0) audioChunksRef.current.push(event.data);
+      };
+
+      recorder.onstop = () => {
+        const blob = new Blob(audioChunksRef.current, { type: recorder.mimeType || "audio/webm" });
+        const reader = new FileReader();
+        reader.onload = () => {
+          setAttachments((current) => [
+            ...current.filter((item) => item.kind !== "audio"),
+            {
+              kind: "audio",
+              name: `relato-${Date.now()}.webm`,
+              mimeType: blob.type,
+              dataUrl: String(reader.result),
+            },
+          ]);
+        };
+        reader.readAsDataURL(blob);
+        stream.getTracks().forEach((track) => track.stop());
+      };
+
+      mediaRecorderRef.current = recorder;
+      setRecordingSeconds(0);
+      setIsRecording(true);
+      recorder.start();
+    } catch {
+      toast.error("Não foi possível acessar o microfone");
+    }
+  };
+
+  const stopRecording = () => {
+    mediaRecorderRef.current?.stop();
+    setIsRecording(false);
+  };
+
+  const hasAudio = attachments.some((item) => item.kind === "audio");
+  const hasImage = attachments.some((item) => item.kind === "image");
+  const photoAttachment = attachments.find((item) => item.kind === "image");
+  const canSend = message.trim().length > 0 || attachments.length > 0;
+
   return (
-    <Card className="fixed inset-x-0 bottom-0 z-50 mx-auto flex h-[82dvh] max-w-[520px] flex-col rounded-t-[2rem] border-2 bg-card shadow-2xl md:inset-y-6 md:right-6 md:left-auto md:h-auto md:rounded-[2rem]">
+    <Card className="fixed inset-x-0 bottom-0 z-50 mx-auto flex h-[88dvh] max-w-[520px] flex-col rounded-t-[2rem] border-2 bg-card shadow-2xl md:inset-y-6 md:right-6 md:left-auto md:h-auto md:rounded-[2rem]">
       <div className="flex items-center justify-between border-b p-4">
         <div className="flex items-center gap-3">
           <div className="grid size-11 place-items-center rounded-full bg-[#075E54] text-white">
@@ -250,42 +330,76 @@ function ChatPanel({
 
       <div className="flex-1 space-y-3 overflow-auto bg-[#eef5f1] p-4 dark:bg-[#071019]">
         <Bubble side="left">Olá. Sou a IA de triagem integrada ao Meu SUS Digital. Posso avaliar risco e indicar a unidade responsável.</Bubble>
-        <Bubble side="right">{message}</Bubble>
+        {mode === "text" && <Bubble side="right">{message}</Bubble>}
+        {mode === "audio" && <Bubble side="right">{hasAudio ? `Áudio gravado com ${recordingSeconds || "alguns"} segundos.` : "Quero relatar meus sintomas por áudio."}</Bubble>}
+        {mode === "photo" && <Bubble side="right">{hasImage ? "Foto anexada para avaliação visual." : "Quero enviar uma foto para ajudar na triagem."}</Bubble>}
         <Bubble side="left">Entendi. Esses sinais podem indicar gravidade. Vou fazer uma anamnese rápida e priorizar emergência se necessário.</Bubble>
-        <div className="space-y-2">
+        {(mode === "quick" || mode === "translate") && (
+          <div className="space-y-2">
+            {mode === "translate" && (
+              <div className="grid grid-cols-3 gap-2">
+                {["PT", "EN", "ES"].map((language) => (
+                  <Button key={language} variant="secondary" className="rounded-2xl">
+                    {language}
+                  </Button>
+                ))}
+              </div>
+            )}
           {meningitisQuestions.map((question) => (
             <button key={question} className="w-full rounded-2xl border bg-background p-3 text-left text-sm shadow-sm">
               {question}
             </button>
           ))}
-        </div>
-        <div className="grid grid-cols-2 gap-2">
-          <Button variant="secondary" className="min-w-0 rounded-2xl text-sm" onClick={() => audioInputRef.current?.click()}>
-            <FileAudio className="mr-2 size-4" />
-            {attachments.some((item) => item.kind === "audio") ? "Áudio anexado" : "Áudio"}
-          </Button>
-          <Button variant="secondary" className="min-w-0 rounded-2xl text-sm" onClick={() => imageInputRef.current?.click()}>
-            <Camera className="mr-2 size-4" />
-            {attachments.some((item) => item.kind === "image") ? "Foto anexada" : "Foto"}
-          </Button>
-        </div>
+          </div>
+        )}
+        {mode === "audio" && (
+          <div className="rounded-3xl border bg-background p-4 shadow-sm">
+            <Button
+              className={`h-16 w-full rounded-3xl ${isRecording ? "bg-destructive hover:bg-destructive/90" : "bg-accent hover:bg-accent/90"}`}
+              onClick={isRecording ? stopRecording : startRecording}
+            >
+              {isRecording ? <Square className="mr-2 size-5" /> : <Mic className="mr-2 size-5" />}
+              {isRecording ? `Parar gravação ${recordingSeconds}s` : hasAudio ? "Gravar novamente" : "Iniciar gravação"}
+            </Button>
+            {hasAudio && <p className="mt-3 text-center text-sm text-muted-foreground">Áudio pronto para análise.</p>}
+          </div>
+        )}
+        {mode === "photo" && (
+          <div className="space-y-3 rounded-3xl border bg-background p-4 shadow-sm">
+            {photoAttachment && (
+              <img src={photoAttachment.dataUrl} alt="Foto anexada para triagem" className="max-h-48 w-full rounded-2xl object-cover" />
+            )}
+            <div className="grid grid-cols-2 gap-2">
+              <Button className="rounded-2xl bg-accent hover:bg-accent/90" onClick={() => cameraInputRef.current?.click()}>
+                <Camera className="mr-2 size-4" />
+                Câmera
+              </Button>
+              <Button variant="secondary" className="rounded-2xl" onClick={() => imageInputRef.current?.click()}>
+                <ImagePlus className="mr-2 size-4" />
+                Galeria
+              </Button>
+            </div>
+            {!cameraAvailable && <p className="text-center text-xs text-muted-foreground">Se o navegador não abrir a câmera, use a galeria.</p>}
+          </div>
+        )}
       </div>
 
       <div className="border-t p-3">
-        <div className="flex items-center gap-2 rounded-full bg-muted p-2">
+        <div className="flex items-center gap-2 rounded-[1.75rem] bg-muted p-2">
           <input ref={imageInputRef} type="file" accept="image/*" className="hidden" onChange={(event) => handleFile(event, "image")} />
-          <input ref={audioInputRef} type="file" accept="audio/*" className="hidden" onChange={(event) => handleFile(event, "audio")} />
-          <Button size="icon" variant="ghost" className="rounded-full" onClick={() => imageInputRef.current?.click()}><Camera className="size-5" /></Button>
-          <Button size="icon" variant="ghost" className="rounded-full" onClick={() => audioInputRef.current?.click()}><Mic className="size-5" /></Button>
+          <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(event) => handleFile(event, "image")} />
+          {mode === "photo" && <Button size="icon" variant="ghost" className="rounded-full" onClick={() => cameraInputRef.current?.click()}><Camera className="size-5" /></Button>}
+          {mode === "audio" && <Button size="icon" variant="ghost" className="rounded-full" onClick={isRecording ? stopRecording : startRecording}>{isRecording ? <Square className="size-5" /> : <Mic className="size-5" />}</Button>}
           <input
             value={message}
             onChange={(event) => setMessage(event.target.value)}
             className="min-w-0 flex-1 bg-transparent px-2 text-sm outline-none placeholder:text-muted-foreground"
-            placeholder="Mensagem, áudio ou foto..."
+            placeholder={mode === "audio" ? "Complemento opcional..." : mode === "photo" ? "Descreva a foto..." : "Digite seus sintomas..."}
           />
           <Button
             size="icon"
             className="rounded-full bg-[#25D366] hover:bg-[#25D366]/90"
+            disabled={!canSend || isRecording}
             onClick={() => onAnalyze({ text: message, mode, attachments })}
           >
             <Send className="size-4 text-white" />
@@ -550,23 +664,25 @@ export default function App() {
             }}
           />
 
-          <div className="pointer-events-none absolute left-4 right-20 top-[4.5rem] z-30 flex gap-2 overflow-x-auto pb-2 md:left-auto md:right-5 md:top-20 md:w-[420px]">
-            {[
-              ["Alertas", "alerts"],
-              ["Offline", "offline"],
-              ["Fluxo IA", "chat"],
-            ].map(([label, target]) => (
-              <Button
-                key={target}
-                size="sm"
-                variant="secondary"
-                className="pointer-events-auto shrink-0 rounded-full border bg-card/95 shadow-lg backdrop-blur"
-                onClick={() => target === "chat" ? handleStartTriage("text") : setPanel(target as Panel)}
-              >
-                {label}
-              </Button>
-            ))}
-          </div>
+          {panel === null && !selectedUnit && (
+            <div className="pointer-events-none absolute left-3 right-20 top-16 z-30 flex gap-2 overflow-x-auto pb-2 md:left-auto md:right-5 md:top-20 md:w-[420px]">
+              {[
+                ["Alertas", "alerts"],
+                ["Offline", "offline"],
+                ["Fluxo IA", "chat"],
+              ].map(([label, target]) => (
+                <Button
+                  key={target}
+                  size="sm"
+                  variant="secondary"
+                  className="pointer-events-auto shrink-0 rounded-full border bg-card/95 shadow-lg backdrop-blur"
+                  onClick={() => target === "chat" ? handleStartTriage("text") : setPanel(target as Panel)}
+                >
+                  {label}
+                </Button>
+              ))}
+            </div>
+          )}
 
           {panel === "onboarding" && <OnboardingPanel onClose={() => setPanel(null)} />}
           {panel === "alerts" && <AlertsPanel onClose={() => setPanel(null)} onOpenChat={() => handleStartTriage("quick")} />}
@@ -579,7 +695,7 @@ export default function App() {
             <UnitBottomSheet unit={selectedUnit} onClose={() => setSelectedUnit(null)} onRoute={() => setPanel("route")} />
           )}
 
-          <FloatingActionButton onStartTriage={handleStartTriage} />
+          <FloatingActionButton onStartTriage={handleStartTriage} hidden={panel !== null || selectedUnit !== null} />
         </main>
         <Toaster />
       </div>
