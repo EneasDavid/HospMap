@@ -455,9 +455,6 @@ export function MapView({
           <MapPin className="size-4 text-[#003B8E] dark:text-[#8ea2ff]" />
           HospMap
         </Badge>
-        <Badge variant="outline" className="rounded-full border-[#5B4DFF]/30 bg-card/90 px-3 py-2 shadow-lg backdrop-blur">
-          Mapa real
-        </Badge>
       </div>
 
       <Button

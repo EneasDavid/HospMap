@@ -248,7 +248,7 @@ function ChatPanel({
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<BlobPart[]>([]);
-  const [message, setMessage] = useState("Febre alta, dor de cabeça forte e rigidez na nuca. Moro no Jacintinho e recebi alerta de meningite.");
+  const [message, setMessage] = useState("");
   const [attachments, setAttachments] = useState<TriageAttachment[]>([]);
   const [isRecording, setIsRecording] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
@@ -360,27 +360,23 @@ function ChatPanel({
       </div>
 
       <div className="max-h-[34dvh] space-y-3 overflow-auto bg-[#eef5f1] p-4 dark:bg-[#071019] md:max-h-[28dvh]">
-        <Bubble side="left">Olá. Sou a IA de triagem do HospMap. Posso avaliar risco e indicar a unidade responsável.</Bubble>
-        {mode === "text" && <Bubble side="right">{message}</Bubble>}
-        {mode === "audio" && <Bubble side="right">{hasAudio ? `Áudio gravado com ${recordingSeconds || "alguns"} segundos.` : "Quero relatar meus sintomas por áudio."}</Bubble>}
-        {mode === "photo" && <Bubble side="right">{hasImage ? "Foto anexada para avaliação visual." : "Quero enviar uma foto para ajudar na triagem."}</Bubble>}
-        <Bubble side="left">Entendi. Esses sinais podem indicar gravidade. Vou fazer uma anamnese rápida e priorizar emergência se necessário.</Bubble>
+        {/* Chat inicia limpo por solicitação do usuário. Conteúdo e mensagens serão adicionados pelo fluxo de envio */}
         {(mode === "quick" || mode === "translate") && (
           <div className="space-y-2">
             {mode === "translate" && (
               <div className="grid grid-cols-3 gap-2">
-                {["PT", "EN", "ES"].map((language) => (
+                {['PT', 'EN', 'ES'].map((language) => (
                   <Button key={language} variant="secondary" className="rounded-2xl">
                     {language}
                   </Button>
                 ))}
               </div>
             )}
-          {meningitisQuestions.map((question) => (
-            <button key={question} className="w-full rounded-2xl border bg-background p-3 text-left text-sm shadow-sm">
-              {question}
-            </button>
-          ))}
+            {meningitisQuestions.map((question) => (
+              <button key={question} className="w-full rounded-2xl border bg-background p-3 text-left text-sm shadow-sm">
+                {question}
+              </button>
+            ))}
           </div>
         )}
         {mode === "audio" && (
@@ -396,9 +392,11 @@ function ChatPanel({
           </div>
         )}
         {mode === "photo" && (
-          <div className="space-y-3 rounded-3xl border bg-background p-4 shadow-sm">
+          <div className="space-y-3 rounded-3xl border p-4 shadow-sm dark:p-4">
             {photoAttachment && (
-              <img src={photoAttachment.dataUrl} alt="Foto anexada para triagem" className="max-h-48 w-full rounded-2xl object-cover" />
+              <div className="rounded-2xl p-2 bg-black dark:bg-white">
+                <img src={photoAttachment.dataUrl} alt="Foto anexada para triagem" className="max-h-48 w-full rounded-2xl object-cover" />
+              </div>
             )}
             <div className="grid grid-cols-2 gap-2">
               <Button className="rounded-2xl bg-accent hover:bg-accent/90" onClick={() => cameraInputRef.current?.click()}>
@@ -461,7 +459,7 @@ function Bubble({ side, children }: { side: "left" | "right"; children: string }
 
 function AnalysisPanel({ loading, result, onDone }: { loading: boolean; result: TriageResult | null; onDone: () => void }) {
   return (
-    <Card className="fixed left-1/2 top-1/2 z-50 w-[min(92vw,420px)] -translate-x-1/2 -translate-y-1/2 rounded-[2rem] border-2 bg-card/95 p-6 text-center shadow-2xl backdrop-blur">
+    <Card className="fixed left-1/2 top-1/2 z-[9999] w-[min(92vw,420px)] -translate-x-1/2 -translate-y-1/2 rounded-[2rem] border-2 bg-card/95 p-6 text-center shadow-2xl backdrop-blur">
       <div className="mx-auto grid size-20 place-items-center rounded-full bg-accent/10 shadow-[0_0_40px_rgba(91,77,255,0.28)]">
         <Sparkles className="size-9 animate-pulse text-accent" />
       </div>
@@ -510,7 +508,7 @@ function RecommendationPanel({
     `Para ir por conta própria, siga a rota até ${unit.name}. Tempo estimado: ${unit.routeTime}.`;
 
   return (
-    <Card className="fixed inset-x-3 bottom-24 z-40 max-h-[calc(100dvh-7.5rem)] overflow-auto rounded-3xl border-2 bg-card/95 p-4 shadow-2xl backdrop-blur md:left-6 md:right-auto md:w-[390px]">
+    <Card className="fixed inset-x-3 bottom-24 z-[9999] max-h-[calc(100dvh-7.5rem)] overflow-auto rounded-3xl border-2 bg-card/95 p-4 shadow-2xl backdrop-blur md:left-6 md:right-auto md:w-[390px]">
       <div className="flex items-start justify-between">
         <Badge className="bg-red-600 text-white hover:bg-red-600">Risco {triage.riskLevel}</Badge>
         <Button size="icon" variant="ghost" className="rounded-full" onClick={onClose}><X className="size-5" /></Button>
@@ -575,7 +573,7 @@ function RecommendationPanel({
 
 function AlertsPanel({ onClose, onOpenChat }: { onClose: () => void; onOpenChat: () => void }) {
   return (
-    <Card className="fixed inset-x-3 top-20 z-40 max-h-[calc(100dvh-6rem)] overflow-auto rounded-3xl border-2 bg-card/95 p-4 shadow-2xl backdrop-blur md:left-6 md:right-auto md:w-[390px]">
+    <Card className="fixed inset-x-3 top-20 z-[9999] max-h-[calc(100dvh-6rem)] overflow-auto rounded-3xl border-2 bg-card/95 p-4 shadow-2xl backdrop-blur md:left-6 md:right-auto md:w-[390px]">
       <div className="flex items-start justify-between">
         <div>
           <Badge className="mb-2 bg-accent text-white hover:bg-accent">Alertas regionais</Badge>
@@ -608,7 +606,7 @@ function AlertsPanel({ onClose, onOpenChat }: { onClose: () => void; onOpenChat:
 
 function OfflinePanel({ onClose }: { onClose: () => void }) {
   return (
-    <Card className="fixed inset-x-3 bottom-24 z-40 max-h-[calc(100dvh-7.5rem)] overflow-auto rounded-3xl border-2 bg-card/95 p-4 shadow-2xl backdrop-blur md:left-6 md:right-auto md:w-[360px]">
+    <Card className="fixed inset-x-3 bottom-24 z-[9999] max-h-[calc(100dvh-7.5rem)] overflow-auto rounded-3xl border-2 bg-card/95 p-4 shadow-2xl backdrop-blur md:left-6 md:right-auto md:w-[360px]">
       <div className="flex items-start justify-between">
         <div className="flex gap-3">
           <div className="grid size-11 place-items-center rounded-full bg-muted">
@@ -627,7 +625,7 @@ function OfflinePanel({ onClose }: { onClose: () => void }) {
 
 function RoutePanel({ unit, onClose }: { unit: HealthUnit; onClose: () => void }) {
   return (
-    <Card className="fixed inset-x-3 bottom-24 z-40 max-h-[calc(100dvh-7.5rem)] overflow-auto rounded-3xl border-2 bg-card/95 p-4 shadow-2xl backdrop-blur md:left-6 md:right-auto md:w-[390px]">
+    <Card className="fixed inset-x-3 bottom-24 z-[9999] max-h-[calc(100dvh-7.5rem)] overflow-auto rounded-3xl border-2 bg-card/95 p-4 shadow-2xl backdrop-blur md:left-6 md:right-auto md:w-[390px]">
       <div className="flex items-start justify-between">
         <div>
           <Badge className="mb-2 bg-accent text-white hover:bg-accent">Rota ativa</Badge>
@@ -659,6 +657,7 @@ export default function App() {
   const [userLocation, setUserLocation] = useState<UserLocation | null>(null);
   const [triageResult, setTriageResult] = useState<TriageResult | null>(null);
   const [triageLoading, setTriageLoading] = useState(false);
+  const [unreadAlerts, setUnreadAlerts] = useState(alertItems.length);
   const [recommendedUnitId, setRecommendedUnitId] = useState("hge");
   const [allUnits, setAllUnits] = useState<HealthUnit[]>(healthUnits);
   const recommendedUnit = useMemo(() => allUnits.find((unit) => unit.id === recommendedUnitId) ?? allUnits[0] ?? healthUnits[0], [allUnits, recommendedUnitId]);
@@ -764,7 +763,14 @@ export default function App() {
   return (
     <ThemeProvider>
       <div className="size-full min-h-dvh overflow-hidden bg-background text-foreground">
-        <Header onAlertsClick={() => setPanel(panel === "alerts" ? null : "alerts")} alertCount={5} />
+        <Header
+          onAlertsClick={() => {
+            const opening = panel !== "alerts";
+            setPanel(opening ? "alerts" : null);
+            if (opening) setUnreadAlerts(0);
+          }}
+          alertCount={unreadAlerts}
+        />
         <main className="relative h-[calc(100dvh-4rem)]">
           <MapView
             units={allUnits}
@@ -782,25 +788,6 @@ export default function App() {
             }}
           />
 
-          {panel === null && !selectedUnit && (
-            <div className="pointer-events-none absolute left-3 right-20 top-16 z-30 flex gap-2 overflow-x-auto pb-2 md:left-auto md:right-5 md:top-20 md:w-[420px]">
-              {[
-                ["Alertas", "alerts"],
-                ["Offline", "offline"],
-                ["Fluxo IA", "chat"],
-              ].map(([label, target]) => (
-                <Button
-                  key={target}
-                  size="sm"
-                  variant="secondary"
-                  className="pointer-events-auto shrink-0 rounded-full border bg-card/95 shadow-lg backdrop-blur"
-                  onClick={() => target === "chat" ? handleStartTriage("text") : setPanel(target as Panel)}
-                >
-                  {label}
-                </Button>
-              ))}
-            </div>
-          )}
 
           {panel === "onboarding" && <OnboardingPanel onClose={() => setPanel(null)} />}
           {panel === "alerts" && <AlertsPanel onClose={() => setPanel(null)} onOpenChat={() => handleStartTriage("quick")} />}
@@ -818,6 +805,20 @@ export default function App() {
             chatOpen={panel === "chat"}
             onFocusChat={() => setPanel("chat")}
           />
+          {/* Global quick-close button to close any open panel or unit sheet */}
+          {(panel !== null || selectedUnit !== null) && (
+            <Button
+              size="icon"
+              variant="ghost"
+              className="fixed right-3 top-3 z-[10000] rounded-full"
+              onClick={() => {
+                setPanel(null);
+                setSelectedUnit(null);
+              }}
+            >
+              <X className="size-5" />
+            </Button>
+          )}
         </main>
         <Toaster />
       </div>
