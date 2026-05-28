@@ -53,6 +53,8 @@ interface TriageResult {
   summary: string;
   possibleProblem: string;
   riskLevel: "baixo" | "moderado" | "alto" | "emergencia";
+  woundSeverity?: "nenhuma" | "leve" | "moderada" | "profunda" | "grave";
+  careLevel?: "primario" | "secundario" | "terciario";
   redFlags: string[];
   recommendedAction: string;
   recommendedUnitId: string;
@@ -72,6 +74,8 @@ const genericFallbackTriage: TriageResult = {
   summary: "Com base no relato e nos anexos enviados, ha uma queixa que precisa de avaliacao presencial.",
   possibleProblem: "Voce pode estar com um quadro que precisa de avaliacao clinica. Esta e uma hipotese de triagem, nao um diagnostico definitivo.",
   riskLevel: "moderado",
+  woundSeverity: "nenhuma",
+  careLevel: "secundario",
   redFlags: ["Dor intensa", "Falta de ar", "Desmaio", "Piora rapida"],
   recommendedAction: "E recomendado que va para a unidade indicada para avaliar e tratar o quadro. Em falta de ar, desmaio, confusao, dor forte no peito, sangramento intenso ou piora rapida, acione o SAMU 192.",
   recommendedUnitId: "cnes-hge",
@@ -103,6 +107,8 @@ type UiCopy = {
   risk: string;
   aiReport: string;
   possibleCase: string;
+  woundSeverity: string;
+  careLevel: string;
   indicatedUnit: string;
   wait: string;
   route: string;
@@ -140,6 +146,8 @@ const uiText: Record<ChatLanguage, UiCopy> = {
     risk: "Risco",
     aiReport: "Relatorio da IA",
     possibleCase: "Possivel quadro",
+    woundSeverity: "Grau da ferida",
+    careLevel: "Nível de atendimento",
     indicatedUnit: "Unidade indicada",
     wait: "Espera",
     route: "Rota",
@@ -175,6 +183,8 @@ const uiText: Record<ChatLanguage, UiCopy> = {
     risk: "Risk",
     aiReport: "AI report",
     possibleCase: "Possible condition",
+    woundSeverity: "Wound severity",
+    careLevel: "Care level",
     indicatedUnit: "Recommended unit",
     wait: "Wait",
     route: "Route",
@@ -210,6 +220,8 @@ const uiText: Record<ChatLanguage, UiCopy> = {
     risk: "Riesgo",
     aiReport: "Informe de IA",
     possibleCase: "Posible cuadro",
+    woundSeverity: "Grado de la herida",
+    careLevel: "Nivel de atención",
     indicatedUnit: "Unidad indicada",
     wait: "Espera",
     route: "Ruta",
@@ -224,6 +236,24 @@ const uiText: Record<ChatLanguage, UiCopy> = {
     phoneMissing: "Teléfono no informado",
     defaultRoute: (unit: HealthUnit) => `Para ir por cuenta propia, sigue la ruta hasta ${unit.name}. Tiempo estimado: ${unit.routeTime}.`,
   },
+};
+
+const woundSeverityLabel = (value: TriageResult["woundSeverity"], language: ChatLanguage) => {
+  const labels: Record<ChatLanguage, Record<NonNullable<TriageResult["woundSeverity"]>, string>> = {
+    PT: { nenhuma: "sem ferida", leve: "leve", moderada: "moderada", profunda: "profunda", grave: "grave" },
+    EN: { nenhuma: "none", leve: "mild", moderada: "moderate", profunda: "deep", grave: "severe" },
+    ES: { nenhuma: "sin herida", leve: "leve", moderada: "moderada", profunda: "profunda", grave: "grave" },
+  };
+  return labels[language][value || "nenhuma"];
+};
+
+const careLevelLabel = (value: TriageResult["careLevel"], language: ChatLanguage) => {
+  const labels: Record<ChatLanguage, Record<NonNullable<TriageResult["careLevel"]>, string>> = {
+    PT: { primario: "primário / postinho", secundario: "secundário / UPA", terciario: "terciário / hospital especializado" },
+    EN: { primario: "primary / clinic", secundario: "secondary / urgent care", terciario: "tertiary / specialized hospital" },
+    ES: { primario: "primario / centro de salud", secundario: "secundario / urgencias", terciario: "terciario / hospital especializado" },
+  };
+  return labels[language][value || "secundario"];
 };
 
 const fileToAttachment = (file: File, kind: TriageAttachment["kind"]) =>
@@ -706,6 +736,16 @@ function RecommendationPanel({
       <div className="mt-4 rounded-3xl border bg-background p-4">
         <p className="text-sm text-muted-foreground">{text.possibleCase}</p>
         <h3 className="text-base">{triage.possibleProblem}</h3>
+        <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
+          <div className="rounded-2xl bg-muted p-3">
+            <p className="text-xs text-muted-foreground">{text.woundSeverity}</p>
+            <p className="font-medium">{woundSeverityLabel(triage.woundSeverity, language)}</p>
+          </div>
+          <div className="rounded-2xl bg-muted p-3">
+            <p className="text-xs text-muted-foreground">{text.careLevel}</p>
+            <p className="font-medium">{careLevelLabel(triage.careLevel, language)}</p>
+          </div>
+        </div>
         <div className="mt-2 flex flex-wrap gap-1.5">
           {triage.redFlags.map((flag) => (
             <Badge key={flag} variant="secondary" className="text-xs">{flag}</Badge>

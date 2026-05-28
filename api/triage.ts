@@ -44,6 +44,8 @@ type TriageResult = {
   summary: string;
   possibleProblem: string;
   riskLevel: "baixo" | "moderado" | "alto" | "emergencia";
+  woundSeverity: "nenhuma" | "leve" | "moderada" | "profunda" | "grave";
+  careLevel: "primario" | "secundario" | "terciario";
   redFlags: string[];
   recommendedAction: string;
   recommendedUnitId: string;
@@ -96,10 +98,12 @@ const chooseUnit = (units: HealthUnitInput[], kind: "ubs" | "upa" | "hospital" |
 };
 
 const withRuleOverrides = (result: TriageResult, units: HealthUnitInput[], evidence = ""): TriageResult => {
-  const text = normalize(`${evidence} ${result.summary} ${result.possibleProblem} ${result.recommendedAction} ${result.redFlags.join(" ")}`);
+  const text = normalize(
+    `${evidence} ${result.summary} ${result.possibleProblem} ${result.recommendedAction} ${result.woundSeverity} ${result.careLevel} ${result.redFlags.join(" ")}`,
+  );
   const strokeLike =
-    /pior dor de cabeca da minha vida|pior dor da minha vida|avc|derrame|boca torta|fala enrolada|fraqueza em um lado|perda de forca/.test(text);
-  const snakeLike = /cobra|serpente|ofidic|jararaca|cascavel|surucucu|coral/.test(text);
+    /pior dor de cabeca da minha vida|pior dor da minha vida|dor de cabeca explosiva|dor de cabeca subita|cefaleia subita|cefaleia explosiva|avc|derrame|boca torta|fala enrolada|fraqueza em um lado|perda de forca/.test(text);
+  const snakeLike = /cobra|serpente|ofidic|jararaca|cascavel|surucucu|coral|animal peconhento|animal venenoso|picada venenosa|escorpiao|escorpião/.test(text);
   const deepWoundLike =
     /ferida aberta profunda|ferida profunda|ferimento profundo|corte profundo|corte fundo|laceracao|laceração|ponto|pontos|sutura|sangramento intenso|muito sangue|exposicao de tecido|exposição de tecido|aberta e profunda|aberto profundo/.test(text);
   const lightWoundLike = /arranhao|ferida leve|escoriacao|ralado|curativo simples/.test(text) && !deepWoundLike;
@@ -111,6 +115,8 @@ const withRuleOverrides = (result: TriageResult, units: HealthUnitInput[], evide
       summary: "Com base no relato, ha sinal de alerta para AVC ou outra emergencia neurologica.",
       possibleProblem: "O quadro pode sugerir AVC ou outra urgencia neurologica. Isto e triagem, nao diagnostico definitivo.",
       riskLevel: "emergencia",
+      woundSeverity: "nenhuma",
+      careLevel: "secundario",
       redFlags: ["Pior dor de cabeca da vida", "Risco neurologico", "Piora rapida"],
       recommendedAction: unit
         ? `E recomendado ir imediatamente para ${unit.name}. Pelo risco de AVC, chame o SAMU 192 se houver fraqueza, fala enrolada, confusao, desmaio ou piora rapida.`
@@ -131,6 +137,8 @@ const withRuleOverrides = (result: TriageResult, units: HealthUnitInput[], evide
       summary: "Com base no relato, ha suspeita de acidente por animal peconhento.",
       possibleProblem: "Voce pode estar com uma picada de cobra que precisa de avaliacao urgente e possivel soro especifico.",
       riskLevel: "alto",
+      woundSeverity: "grave",
+      careLevel: "terciario",
       redFlags: ["Picada de cobra", "Dor ou inchaco progressivo", "Risco de envenenamento"],
       recommendedAction: unit
         ? `E recomendado que va para ${unit.name} para avaliacao de acidente ofidico e tratamento adequado. Se houver falta de ar, desmaio, sangramento, sonolencia ou piora rapida, chame o SAMU 192.`
@@ -151,6 +159,8 @@ const withRuleOverrides = (result: TriageResult, units: HealthUnitInput[], evide
       summary: "Com base no relato ou imagem, a ferida pode precisar de fechamento e avaliacao de urgencia.",
       possibleProblem: "O quadro sugere ferida aberta profunda com possivel necessidade de pontos, limpeza adequada e avaliacao de vacina.",
       riskLevel: "moderado",
+      woundSeverity: "profunda",
+      careLevel: "secundario",
       redFlags: ["Ferida profunda", "Possivel necessidade de pontos", "Risco de infeccao"],
       recommendedAction: unit
         ? `E recomendado que va para ${unit.name} para avaliar necessidade de ponto, limpeza e curativo.`
@@ -171,6 +181,8 @@ const withRuleOverrides = (result: TriageResult, units: HealthUnitInput[], evide
       summary: "Com base no relato ou imagem, parece uma ferida leve compatível com curativo simples.",
       possibleProblem: "O quadro sugere arranhao ou escoriacao leve, mas precisa de avaliacao se houver sujeira, dor, vermelhidao ou risco de tetano.",
       riskLevel: "baixo",
+      woundSeverity: "leve",
+      careLevel: "primario",
       redFlags: ["Vermelhidao crescente", "Pus", "Febre", "Dor piorando"],
       recommendedAction: unit
         ? `E recomendado ir para ${unit.name} para limpeza, curativo e orientacao de vacina se necessario.`
@@ -203,6 +215,8 @@ const buildLocalFallback = (units: HealthUnitInput[] = [], text = "", attachment
       summary: "Imagem recebida para triagem, mas a analise visual externa nao esta disponivel com a chave atual.",
       possibleProblem: "Nao da para confirmar pela foto se a ferida e leve ou profunda sem um modelo de visao ativo. Isto e triagem, nao diagnostico definitivo.",
       riskLevel: "baixo",
+      woundSeverity: "moderada",
+      careLevel: "primario",
       redFlags: ["Ferida profunda", "Sangramento intenso", "Pus", "Febre", "Dor piorando"],
       recommendedAction: unit
         ? `E recomendado ir para ${unit.name} para limpeza, curativo e avaliacao. Se a ferida for profunda, aberta, com sangramento intenso ou precisar de ponto, procure uma UPA.`
@@ -237,6 +251,8 @@ const buildLocalFallback = (units: HealthUnitInput[] = [], text = "", attachment
       ? "O quadro pode envolver sinais de urgencia, como falta de ar, dor no peito, desmaio ou sangramento."
       : "O quadro informado nao permite diagnostico definitivo, mas sugere necessidade de avaliacao clinica.",
     riskLevel: isEmergency ? "alto" : "moderado",
+    woundSeverity: hasImage ? "moderada" : "nenhuma",
+    careLevel: isEmergency ? "secundario" : wantsPrimary ? "primario" : "secundario",
     redFlags: isEmergency ? ["Falta de ar", "Dor no peito", "Desmaio", "Sangramento intenso"] : ["Piora rapida", "Dor intensa", "Febre persistente"],
     recommendedAction: isEmergency
       ? "Procure urgencia imediatamente. Se houver risco imediato, acione o SAMU 192."
@@ -275,7 +291,7 @@ const createOpenAIClient = () =>
   });
 
 const buildSystemInstruction = (responseLanguageName: string) =>
-  `Você é um assistente de triagem em saúde pública no Brasil, integrado ao HospMap. Não faça diagnóstico definitivo. Use a IA somente para reconhecer padrões no texto, áudio e imagem: sintomas, gravidade provável, sinais de alerta e evidências visuais. A decisão de unidade deve respeitar as unidades fornecidas e o nível de cuidado: UBS/postinho para atenção primária e curativos simples; UPA para urgência, ferida profunda e ponto; hospital/terciária para alta complexidade e acidentes específicos. Casos de pior dor de cabeça da vida, AVC, fraqueza em um lado, fala enrolada, confusão, dor no peito, falta de ar, desmaio ou piora rápida devem ter SAMU 192 recomendado. Picada de cobra deve procurar serviço com acidente ofídico/soro, preferindo Hospital Escola Dr. Hélvio Auto se estiver na lista. Responda em ${responseLanguageName}. Responda somente JSON válido com os campos: summary, possibleProblem, riskLevel (baixo|moderado|alto|emergencia), redFlags array, recommendedAction, recommendedUnitId, shouldCallSamu boolean, ambulancePhone, unitPhone, routeInstruction, confidence number entre 0 e 1.`;
+  `Você é um assistente de triagem em saúde pública no Brasil, integrado ao HospMap. Não faça diagnóstico definitivo. Use a IA para reconhecer padrões no texto, áudio e imagem: sintomas, gravidade provável, sinais de alerta, evidências visuais e grau de ferida. Classifique feridas em woundSeverity: nenhuma, leve, moderada, profunda ou grave. Classifique o nível de atendimento em careLevel: primario para UBS/postinho/curativo simples; secundario para UPA/urgência/pontos/sutura/observação; terciario para hospital especializado/alta complexidade/acidente ofídico/soro/UTI. A decisão de unidade deve respeitar as unidades fornecidas e o nível de cuidado. Casos de pior dor de cabeça da vida, dor de cabeça súbita/explosiva, AVC, fraqueza em um lado, fala enrolada, confusão, dor no peito, falta de ar, desmaio ou piora rápida devem indicar UPA/emergência e recomendar SAMU 192. Picada de cobra ou animal peçonhento deve procurar serviço com acidente ofídico/soro, preferindo Hospital Escola Dr. Hélvio Auto se estiver na lista. Ferida leve/arranhão/escoriação deve ir para UBS/postinho; ferida profunda/corte fundo/precisa de ponto/sutura/sangramento intenso deve ir para UPA. Responda em ${responseLanguageName}. Responda somente JSON válido com os campos: summary, possibleProblem, riskLevel (baixo|moderado|alto|emergencia), woundSeverity (nenhuma|leve|moderada|profunda|grave), careLevel (primario|secundario|terciario), redFlags array, recommendedAction, recommendedUnitId, shouldCallSamu boolean, ambulancePhone, unitPhone, routeInstruction, confidence number entre 0 e 1.`;
 
 export default async function handler(request: any, response: any) {
   if (request.method !== "POST") {
@@ -418,6 +434,10 @@ export default async function handler(request: any, response: any) {
         ...fallback,
         ...parsed,
         redFlags: Array.isArray(parsed.redFlags) ? parsed.redFlags : fallback.redFlags,
+        woundSeverity: ["nenhuma", "leve", "moderada", "profunda", "grave"].includes(String(parsed.woundSeverity))
+          ? parsed.woundSeverity
+          : fallback.woundSeverity,
+        careLevel: ["primario", "secundario", "terciario"].includes(String(parsed.careLevel)) ? parsed.careLevel : fallback.careLevel,
         ambulancePhone: parsed.ambulancePhone || fallback.ambulancePhone,
         confidence: typeof parsed.confidence === "number" ? parsed.confidence : fallback.confidence,
       } as TriageResult,
