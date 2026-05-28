@@ -1,11 +1,27 @@
+# MapHosp SUS
 
-  # MapHosp
+Site mobile-first de triagem inteligente em saúde para Maceió - AL, inspirado no Meu SUS Digital.
 
-  This is a code bundle for MapHosp. The original project is available at https://www.figma.com/design/WP71fSKrO99xsIwwnEzcaH/MapHosp.
+## Rodar localmente
 
-  ## Running the code
+```bash
+npm install
+npm run dev
+```
 
-  Run `npm i` to install the dependencies.
+## Build de produção
 
-  Run `npm run dev` to start the development server.
-  
+```bash
+npm run build
+npm run preview
+```
+
+## Deploy na Vercel
+
+1. Importe este repositório/projeto na Vercel.
+2. Use as configurações automáticas do Vite ou mantenha:
+   - Build Command: `npm run build`
+   - Output Directory: `dist`
+3. Publique.
+
+O arquivo `vercel.json` já define o framework Vite, o diretório de saída e fallback para `index.html`.
