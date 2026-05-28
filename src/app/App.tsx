@@ -47,6 +47,7 @@ interface TriagePayload {
   mode: TriageMode;
   attachments: TriageAttachment[];
   language?: ChatLanguage;
+  attachmentMessageId?: string;
 }
 
 interface TriageResult {
@@ -64,6 +65,7 @@ interface TriageResult {
   unitPhone?: string;
   routeInstruction?: string;
   confidence: number;
+  transcription?: string;
 }
 
 interface GptHealth {
@@ -533,15 +535,16 @@ function ChatPanel({
   const sendCurrentMessage = () => {
     if (!canSend || isRecording) return;
 
+    const timestamp = Date.now();
     if (message.trim()) {
-      setMessages((prev) => [...prev, { id: `user-${Date.now()}`, side: "right", text: message }]);
+      setMessages((prev) => [...prev, { id: `user-${timestamp}`, side: "right", text: message }]);
     }
     if (attachments.length > 0) {
       const attachmentText = attachments.map((item) => (item.kind === "audio" ? text.audioSent : text.imageSent)).join(" + ");
-      setMessages((prev) => [...prev, { id: `attachment-${Date.now()}`, side: "right", text: attachmentText }]);
+      setMessages((prev) => [...prev, { id: `attachment-${timestamp}`, side: "right", text: attachmentText }]);
     }
     toast(text.analyzingToast, { icon: "⏳" });
-    onAnalyze({ text: message, mode: "auto", attachments, language: chatLanguage });
+    onAnalyze({ text: message, mode: "auto", attachments, language: chatLanguage, attachmentMessageId: attachments.length > 0 ? `attachment-${timestamp}` : undefined });
     setMessage("");
     setAttachments([]);
   };
@@ -1183,6 +1186,13 @@ export default function App() {
       }
       if (nextResult.recommendedUnit && !unitsForTriage.some((unit) => unit.id === nextResult.recommendedUnit?.id)) {
         setAllUnits((current) => mergeRequiredUnits([...current, nextResult.recommendedUnit as HealthUnit]));
+      }
+      if (payload.attachmentMessageId && nextResult.transcription) {
+        setChatMessages((current) =>
+          current.map((message) =>
+            message.id === payload.attachmentMessageId ? { ...message, text: `${uiText[chatLanguage].audioSent}: ${nextResult.transcription}` } : message,
+          ),
+        );
       }
       setTriageResult(nextResult);
       setRecommendedUnitId(nextResult.recommendedUnit?.id || nextResult.recommendedUnitId || unitsForTriage[0]?.id || genericFallbackTriage.recommendedUnitId);
