@@ -6,13 +6,11 @@ import {
   Building2,
   Cross,
   LocateFixed,
-  MapPin,
   Navigation2,
   Pill,
   ShieldAlert,
   Syringe,
 } from "lucide-react";
-import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Card } from "./ui/card";
 
@@ -178,7 +176,7 @@ export const healthUnits: HealthUnit[] = [
   },
 ];
 
-const maceioCenter: L.LatLngExpression = [-9.6498, -35.7089];
+const fallbackCenter: L.LatLngExpression = [-14.235, -51.9253];
 const cookieName = "hospmap_location";
 
 const getStatusColor = (status: HealthUnit["status"]) => {
@@ -254,7 +252,7 @@ export function MapView({
   onLocationChange,
   onLocationError,
   selectedUnitId,
-  showRiskArea = true,
+  showRiskArea = false,
   showRouteToId,
 }: MapViewProps) {
   const mapEl = useRef<HTMLDivElement | null>(null);
@@ -331,7 +329,7 @@ export function MapView({
       zoomControl: false,
       attributionControl: true,
       preferCanvas: true,
-    }).setView(maceioCenter, 13);
+    }).setView(fallbackCenter, 5);
 
     L.control.zoom({ position: "bottomleft" }).addTo(map);
     const tileLayer = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
@@ -358,6 +356,8 @@ export function MapView({
       setUserLocation(saved);
       onLocationChangeRef.current?.(saved);
       map.setView([saved.lat, saved.lng], 14);
+    } else {
+      requestDeviceLocation();
     }
 
     return () => {
@@ -387,6 +387,18 @@ export function MapView({
         ${unit.type} • ${getStatusLabel(unit.status)}<br />
         Espera: ${unit.waitTime} min<br />
         Ocupação: ${unit.currentOccupancy}/${unit.capacity}
+      `);
+      const services = [
+        unit.specialties.length ? `Faz: ${unit.specialties.join(", ")}` : "Faz: Atendimento em saude",
+        unit.vaccines.length ? `Vacinas: ${unit.vaccines.join(", ")}` : "",
+        unit.medicines.length ? `Medicamentos: ${unit.medicines.join(", ")}` : "",
+      ].filter(Boolean);
+      marker.bindPopup(`
+        <strong>${unit.name}</strong><br />
+        ${unit.type} - ${getStatusLabel(unit.status)}<br />
+        ${services.join("<br />")}<br />
+        Espera: ${unit.waitTime} min<br />
+        Ocupacao: ${unit.currentOccupancy}/${unit.capacity}
       `);
       marker.on("click", () => onSelectUnitRef.current?.(unit));
       marker.addTo(layerGroup);
@@ -418,6 +430,11 @@ export function MapView({
         weight: 2,
       }).addTo(layerGroup);
     }
+
+    if (!userLocation && units.length > 0 && !showRouteToId) {
+      const bounds = L.latLngBounds(units.map((unit) => [unit.lat, unit.lng] as L.LatLngExpression));
+      mapRef.current?.fitBounds(bounds.pad(0.22), { animate: true, maxZoom: 12 });
+    }
   }, [onSelectUnit, selectedUnitId, showRiskArea, showRouteToId, userLocation, units]);
 
   useEffect(() => {
@@ -431,7 +448,7 @@ export function MapView({
 
     const origin: L.LatLngExpression = userLocation
       ? [userLocation.lat, userLocation.lng]
-      : [-9.6367, -35.7245];
+      : [routeTarget.lat - 0.03, routeTarget.lng - 0.03];
     const destination: L.LatLngExpression = [routeTarget.lat, routeTarget.lng];
 
     routeRef.current = L.polyline([origin, destination], {
@@ -447,15 +464,8 @@ export function MapView({
   return (
     <div className="relative h-full min-h-[calc(100dvh-4rem)] w-full overflow-hidden bg-[#dfe9f5] dark:bg-[#070B14]">
       <div className="absolute inset-0 bg-[linear-gradient(135deg,#dbeafe,#e0f2fe_45%,#bae6fd)] dark:bg-[linear-gradient(135deg,#07111f,#0b1730_50%,#06121e)]" />
-      <div ref={mapEl} className="map-real absolute inset-0 z-0 size-full" aria-label="Mapa real de Maceió com unidades de saúde" />
+      <div ref={mapEl} className="map-real absolute inset-0 z-0 size-full" aria-label="Mapa real com unidades de saude proximas" />
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-background/5 via-transparent to-background/20 dark:from-[#070B14]/30 dark:to-[#070B14]/55" />
-
-      <div className="absolute left-3 right-20 top-3 z-[500] flex flex-wrap items-center gap-2 sm:left-4 sm:right-auto sm:top-4">
-        <Badge className="gap-2 rounded-full bg-card/95 px-3 py-2 text-foreground shadow-lg backdrop-blur hover:bg-card">
-          <MapPin className="size-4 text-[#003B8E] dark:text-[#8ea2ff]" />
-          HospMap
-        </Badge>
-      </div>
 
       <Button
         size="icon"

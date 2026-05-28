@@ -1,7 +1,6 @@
-import { ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
+﻿import { ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
-  ArrowRight,
   Car,
   Camera,
   CheckCircle2,
@@ -14,7 +13,6 @@ import {
   Send,
   ShieldAlert,
   Signal,
-  SignalHigh,
   Sparkles,
   Square,
   Syringe,
@@ -32,7 +30,7 @@ import { Progress } from "./components/ui/progress";
 import { Toaster } from "./components/ui/sonner";
 import { toast } from "sonner";
 
-type Panel = "onboarding" | "chat" | "analysis" | "recommendation" | "alerts" | "offline" | "route" | null;
+type Panel = "chat" | "analysis" | "recommendation" | "alerts" | "offline" | "route" | null;
 type TriageMode = "auto" | "text" | "audio" | "photo" | "quick" | "translate";
 
 interface TriageAttachment {
@@ -67,18 +65,18 @@ interface GptHealth {
   message: string;
 }
 
-const fallbackTriage: TriageResult = {
-  summary: "Sintomas com potencial gravidade em área de risco epidemiológico.",
-  possibleProblem: "Suspeita de síndrome infecciosa com sinais de alerta para meningite.",
-  riskLevel: "alto",
-  redFlags: ["Febre alta", "Rigidez na nuca", "Dor de cabeça forte", "Área com alerta ativo"],
-  recommendedAction: "Procure atendimento de urgência imediatamente. Se houver piora rápida, confusão mental, manchas roxas ou desmaio, acione o SAMU 192.",
-  recommendedUnitId: "hge",
-  shouldCallSamu: true,
+const genericFallbackTriage: TriageResult = {
+  summary: "Triagem local de seguranca baseada no relato e nos anexos enviados.",
+  possibleProblem: "Queixa de saude ainda sem classificacao definitiva.",
+  riskLevel: "moderado",
+  redFlags: ["Dor intensa", "Falta de ar", "Desmaio", "Piora rapida"],
+  recommendedAction: "Procure a unidade mais adequada e acompanhe sinais de piora. Em falta de ar, desmaio, confusao, dor forte no peito, sangramento intenso ou piora rapida, acione o SAMU 192.",
+  recommendedUnitId: "cnes-hge",
+  shouldCallSamu: false,
   ambulancePhone: "192",
-  unitPhone: "(82) 3315-3200",
-  routeInstruction: "Se for por conta própria, siga pela rota mais rápida até a emergência indicada e evite dirigir se houver tontura, confusão mental ou piora rápida.",
-  confidence: 0.78,
+  unitPhone: undefined,
+  routeInstruction: "Compare as rotas das unidades proximas e escolha a opcao indicada pela triagem.",
+  confidence: 0.55,
 };
 
 const fileToAttachment = (file: File, kind: TriageAttachment["kind"]) =>
@@ -98,8 +96,8 @@ const fileToAttachment = (file: File, kind: TriageAttachment["kind"]) =>
 
 const fetchHealthUnits = async (location?: UserLocation | null) => {
   const params = new URLSearchParams({
-    city: "Maceio",
-    uf: "AL",
+    city: "all",
+    uf: "BR",
     nearby: "true",
   });
 
@@ -113,30 +111,42 @@ const fetchHealthUnits = async (location?: UserLocation | null) => {
   return response.json();
 };
 
-const meningitisQuestions = [
-  "Febre alta começou há menos de 24h?",
-  "Há rigidez na nuca, manchas roxas ou confusão mental?",
-  "Teve contato com caso suspeito na escola, trabalho ou residência?",
+const distanceKm = (a: UserLocation, b: Pick<HealthUnit, "lat" | "lng">) => {
+  const earthRadius = 6371;
+  const dLat = ((b.lat - a.lat) * Math.PI) / 180;
+  const dLng = ((b.lng - a.lng) * Math.PI) / 180;
+  const lat1 = (a.lat * Math.PI) / 180;
+  const lat2 = (b.lat * Math.PI) / 180;
+  const h =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  return earthRadius * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+};
+
+const triageQuestions = [
+  "Quando os sintomas comecaram e o que piora ou melhora?",
+  "Ha falta de ar, dor no peito, desmaio, confusao ou sangramento intenso?",
+  "Voce enviou foto, audio ou texto suficiente para a IA avaliar o caso?",
 ];
 
 const alertItems = [
   {
-    title: "Risco de contaminação por meningite",
-    area: "Jacintinho, Farol e entorno",
+    title: "Sinais de urgencia",
+    area: "Sua localidade",
     level: "alto",
-    text: "Procure atendimento imediato se houver febre alta, rigidez na nuca, vômitos persistentes, sonolência intensa ou manchas na pele.",
+    text: "Procure atendimento imediato se houver falta de ar, dor forte no peito, desmaio, confusao, sangramento intenso ou piora rapida.",
   },
   {
-    title: "Vacinação meningocócica disponível",
-    area: "UBS Jacintinho e UBS Ponta Verde",
+    title: "VacinaÃ§Ã£o de rotina disponÃ­vel",
+    area: "Unidades basicas proximas",
     level: "vacina",
-    text: "Doses para público elegível hoje. Leve documento, cartão SUS e caderneta de vacinação.",
+    text: "Confira a unidade basica mais proxima e leve documento, cartao SUS e caderneta de vacinacao.",
   },
   {
-    title: "Atualização de medicamentos",
-    area: "Farmácia Popular Centro",
+    title: "AtualizaÃ§Ã£o de medicamentos",
+    area: "FarmÃ¡cia Popular Centro",
     level: "info",
-    text: "Reposição de medicamentos para hipertensão e diabetes confirmada nesta manhã.",
+    text: "ReposiÃ§Ã£o de medicamentos para hipertensÃ£o e diabetes confirmada nesta manhÃ£.",
   },
 ];
 
@@ -164,7 +174,7 @@ function UnitBottomSheet({
       </div>
       <div className="mt-4 grid grid-cols-3 gap-2">
         <Metric label="Espera" value={`${unit.waitTime} min`} />
-        <Metric label="Ocupação" value={`${Math.round((unit.currentOccupancy / unit.capacity) * 100)}%`} />
+        <Metric label="OcupaÃ§Ã£o" value={`${Math.round((unit.currentOccupancy / unit.capacity) * 100)}%`} />
         <Metric label="Rota" value={unit.routeTime} />
       </div>
       <Progress
@@ -180,7 +190,7 @@ function UnitBottomSheet({
       <div className="mt-4 grid grid-cols-2 gap-2 text-sm">
         <div className="rounded-2xl bg-muted p-3">
           <p className="font-medium">Vacinas</p>
-          <p className="text-muted-foreground">{unit.vaccines.length ? unit.vaccines.join(", ") : "Não aplicável"}</p>
+          <p className="text-muted-foreground">{unit.vaccines.length ? unit.vaccines.join(", ") : "NÃ£o aplicÃ¡vel"}</p>
         </div>
         <div className="rounded-2xl bg-muted p-3">
           <p className="font-medium">Medicamentos</p>
@@ -189,7 +199,7 @@ function UnitBottomSheet({
       </div>
       <Button className="mt-4 w-full rounded-2xl bg-accent shadow-lg shadow-accent/20 hover:bg-accent/90" onClick={onRoute}>
         <Navigation className="mr-2 size-4" />
-        Navegar até a unidade
+        Navegar atÃ© a unidade
       </Button>
     </Card>
   );
@@ -200,43 +210,6 @@ function Metric({ label, value }: { label: string; value: string }) {
     <div className="rounded-2xl bg-muted p-3 text-center">
       <p className="text-xs text-muted-foreground">{label}</p>
       <p className="font-medium text-primary dark:text-white">{value}</p>
-    </div>
-  );
-}
-
-function OnboardingPanel({ onClose }: { onClose: () => void }) {
-  return (
-    <div className="fixed inset-0 z-[8500] flex items-end bg-black/20 p-3 backdrop-blur-[1px] md:items-start md:justify-start md:p-6">
-      <Card className="max-h-[52dvh] w-full overflow-auto rounded-3xl border-2 bg-card/98 p-4 shadow-2xl md:mt-16 md:w-[380px]">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <Badge className="mb-2 bg-accent text-white hover:bg-accent">HospMap</Badge>
-          <h2 className="text-lg leading-tight">Triagem inteligente com mapa em primeiro lugar</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Veja lotação, vacinas, medicamentos, risco epidemiológico e rota antes de iniciar atendimento.</p>
-        </div>
-        <Button size="icon" variant="ghost" className="rounded-full" onClick={onClose}>
-          <X className="size-5" />
-        </Button>
-      </div>
-      <div className="mt-4 space-y-2">
-        {[
-          ["Mapa real de Maceió", "UBS, UPAs, hospitais, farmácias e SAMU em tempo real."],
-          ["Anamnese por IA", "Texto, áudio, foto, perguntas rápidas e tradução multilíngue."],
-          ["Fluxo seguro", "Casos graves destacam SAMU 192 e unidade de emergência."],
-        ].map(([title, text]) => (
-          <div key={title} className="flex gap-3 rounded-2xl bg-muted p-3">
-            <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-[#22c55e]" />
-            <div>
-              <p className="font-medium">{title}</p>
-              <p className="text-sm text-muted-foreground">{text}</p>
-            </div>
-          </div>
-        ))}
-      </div>
-      <Button className="mt-4 w-full rounded-2xl bg-primary hover:bg-primary/90" onClick={onClose}>
-        Começar pelo mapa
-      </Button>
-      </Card>
     </div>
   );
 }
@@ -269,16 +242,6 @@ function ChatPanel({
   const [isRecording, setIsRecording] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [cameraAvailable, setCameraAvailable] = useState(false);
-  const mode = "auto" as TriageMode;
-  const helper = {
-    auto: "Texto, audio, camera e galeria no mesmo chat",
-    text: "Descreva seus sintomas",
-    audio: "Grave um relato",
-    photo: "Tire uma foto ou envie da galeria",
-    quick: "Responda perguntas rápidas",
-    translate: "Escolha idioma e descreva sintomas",
-  }[mode];
-
   useEffect(() => {
     setCameraAvailable(Boolean(navigator.mediaDevices?.getUserMedia));
   }, []);
@@ -300,17 +263,17 @@ function ChatPanel({
   }, []);
 
   const handleFile = async (event: ChangeEvent<HTMLInputElement>, kind: TriageAttachment["kind"]) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
+    const files = Array.from(event.target.files ?? []);
+    if (files.length === 0) return;
 
-    const attachment = await fileToAttachment(file, kind);
-    setAttachments((current) => [...current.filter((item) => item.kind !== kind), attachment]);
+    const nextAttachments = await Promise.all(files.map((file) => fileToAttachment(file, kind)));
+    setAttachments((current) => [...current.filter((item) => item.kind !== kind), ...nextAttachments]);
     event.target.value = "";
   };
 
   const startRecording = async () => {
     if (!navigator.mediaDevices?.getUserMedia) {
-      toast.error("Microfone indisponível neste dispositivo");
+      toast.error("Microfone indisponÃ­vel neste dispositivo");
       return;
     }
 
@@ -336,6 +299,8 @@ function ChatPanel({
               dataUrl: String(reader.result),
             },
           ]);
+          setIsRecording(false);
+          toast.success("Audio pronto para envio");
         };
         reader.readAsDataURL(blob);
         stream.getTracks().forEach((track) => track.stop());
@@ -346,13 +311,12 @@ function ChatPanel({
       setIsRecording(true);
       recorder.start();
     } catch {
-      toast.error("Não foi possível acessar o microfone");
+      toast.error("NÃ£o foi possÃ­vel acessar o microfone");
     }
   };
 
   const stopRecording = () => {
     mediaRecorderRef.current?.stop();
-    setIsRecording(false);
   };
 
   const hasAudio = attachments.some((item) => item.kind === "audio");
@@ -380,10 +344,6 @@ function ChatPanel({
                 <span className={`size-2 rounded-full ${gptStatusClass}`} />
                 GPT {gptHealth.message}
               </span>
-              <span className="inline-flex items-center gap-1.5 rounded-full border bg-background px-2 py-0.5">
-                <SignalHigh className="size-3.5" />
-                Auto
-              </span>
             </div>
           </div>
         </div>
@@ -399,33 +359,20 @@ function ChatPanel({
           </Bubble>
         ))}
         <div className="space-y-3 rounded-3xl border bg-background p-4 shadow-sm">
-          <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-            <Button variant={isRecording ? "destructive" : "secondary"} className="rounded-2xl" onClick={isRecording ? stopRecording : startRecording}>
-              {isRecording ? <Square className="mr-2 size-4" /> : <Mic className="mr-2 size-4" />}
-              {isRecording ? `${recordingSeconds}s` : hasAudio ? "Regravar" : "Audio"}
-            </Button>
-            <Button className="rounded-2xl bg-accent hover:bg-accent/90" onClick={() => cameraInputRef.current?.click()}>
-              <Camera className="mr-2 size-4" />
-              Camera
-            </Button>
-            <Button variant="secondary" className="rounded-2xl" onClick={() => imageInputRef.current?.click()}>
-              <ImagePlus className="mr-2 size-4" />
-              Galeria
-            </Button>
-            <Button variant="secondary" className="rounded-2xl" onClick={() => setMessage((current) => current || "Preciso de atendimento")}>
-              <Sparkles className="mr-2 size-4" />
-              Auto
-            </Button>
-          </div>
           <div className="grid grid-cols-3 gap-2">
             {["PT", "EN", "ES"].map((language) => (
-              <Button key={language} variant="outline" className="rounded-2xl">
+              <Button
+                key={language}
+                variant="outline"
+                className="rounded-2xl"
+                onClick={() => setMessage((current) => `${current}${current ? "\n" : ""}Responder em ${language}. `)}
+              >
                 {language}
               </Button>
             ))}
           </div>
           <div className="space-y-2">
-            {meningitisQuestions.map((question) => (
+            {triageQuestions.map((question) => (
               <button
                 key={question}
                 className="w-full rounded-2xl border bg-background p-3 text-left text-sm shadow-sm"
@@ -435,67 +382,7 @@ function ChatPanel({
               </button>
             ))}
           </div>
-          {photoAttachment && (
-            <div className="rounded-2xl bg-black p-2 dark:bg-white">
-              <img src={photoAttachment.dataUrl} alt="Foto anexada para triagem" className="max-h-48 w-full rounded-2xl object-cover" />
-            </div>
-          )}
-          <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
-            {hasAudio && <Badge variant="secondary"><FileAudio className="mr-1 size-3" />Audio anexado</Badge>}
-            {hasImage && <Badge variant="secondary"><ImagePlus className="mr-1 size-3" />Imagem anexada</Badge>}
-            {!cameraAvailable && <span>Se a camera nao abrir, use a galeria.</span>}
-          </div>
         </div>
-        {(mode === "quick" || mode === "translate") && (
-          <div className="space-y-2">
-            {mode === "translate" && (
-              <div className="grid grid-cols-3 gap-2">
-                {['PT', 'EN', 'ES'].map((language) => (
-                  <Button key={language} variant="secondary" className="rounded-2xl">
-                    {language}
-                  </Button>
-                ))}
-              </div>
-            )}
-            {meningitisQuestions.map((question) => (
-              <button key={question} className="w-full rounded-2xl border bg-background p-3 text-left text-sm shadow-sm">
-                {question}
-              </button>
-            ))}
-          </div>
-        )}
-        {mode === "audio" && (
-          <div className="rounded-3xl border bg-background p-4 shadow-sm">
-            <Button
-              className={`h-16 w-full rounded-3xl ${isRecording ? "bg-destructive hover:bg-destructive/90" : "bg-accent hover:bg-accent/90"}`}
-              onClick={isRecording ? stopRecording : startRecording}
-            >
-              {isRecording ? <Square className="mr-2 size-5" /> : <Mic className="mr-2 size-5" />}
-              {isRecording ? `Parar gravação ${recordingSeconds}s` : hasAudio ? "Gravar novamente" : "Iniciar gravação"}
-            </Button>
-            {hasAudio && <p className="mt-3 text-center text-sm text-muted-foreground">Áudio pronto para análise.</p>}
-          </div>
-        )}
-        {mode === "photo" && (
-          <div className="space-y-3 rounded-3xl border p-4 shadow-sm dark:p-4">
-            {photoAttachment && (
-              <div className="rounded-2xl p-2 bg-black dark:bg-white">
-                <img src={photoAttachment.dataUrl} alt="Foto anexada para triagem" className="max-h-48 w-full rounded-2xl object-cover" />
-              </div>
-            )}
-            <div className="grid grid-cols-2 gap-2">
-              <Button className="rounded-2xl bg-accent hover:bg-accent/90" onClick={() => cameraInputRef.current?.click()}>
-                <Camera className="mr-2 size-4" />
-                Câmera
-              </Button>
-              <Button variant="secondary" className="rounded-2xl" onClick={() => imageInputRef.current?.click()}>
-                <ImagePlus className="mr-2 size-4" />
-                Galeria
-              </Button>
-            </div>
-            {!cameraAvailable && <p className="text-center text-xs text-muted-foreground">Se o navegador não abrir a câmera, use a galeria.</p>}
-          </div>
-        )}
       </div>
 
       <div className="border-t p-3">
@@ -504,16 +391,36 @@ function ChatPanel({
             value={message}
             onChange={(event) => setMessage(event.target.value)}
             className="min-h-14 w-full resize-none bg-transparent text-base outline-none placeholder:text-muted-foreground"
-            placeholder={mode === "audio" ? "Complemento opcional..." : mode === "photo" ? "Descreva a foto..." : "Pergunte alguma coisa"}
+            placeholder="Pergunte alguma coisa"
           />
+          {(attachments.length > 0 || isRecording) && (
+            <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+              {isRecording && (
+                <Badge variant="destructive" className="gap-1.5">
+                  <span className="size-2 animate-pulse rounded-full bg-white" />
+                  Gravando {recordingSeconds}s
+                </Badge>
+              )}
+              {attachments.map((item) => (
+                <Badge key={`${item.kind}-${item.name}`} variant="secondary" className="gap-1.5">
+                  {item.kind === "audio" ? <FileAudio className="size-3" /> : <ImagePlus className="size-3" />}
+                  {item.name}
+                </Badge>
+              ))}
+              {!cameraAvailable && <span>Se a camera nao abrir, use a galeria.</span>}
+            </div>
+          )}
+          {photoAttachment && (
+            <div className="mt-3 rounded-2xl bg-black p-2 dark:bg-white">
+              <img src={photoAttachment.dataUrl} alt="Imagem anexada para triagem" className="max-h-36 w-full rounded-2xl object-cover" />
+            </div>
+          )}
           <div className="mt-3 flex items-center gap-2">
-          <input ref={imageInputRef} type="file" accept="image/*" className="hidden" onChange={(event) => handleFile(event, "image")} />
+          <input ref={imageInputRef} type="file" accept="image/*" multiple className="hidden" onChange={(event) => handleFile(event, "image")} />
           <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(event) => handleFile(event, "image")} />
-          <Button size="icon" variant="ghost" className="rounded-full" onClick={() => setMessage((current) => current || "Preciso de atendimento")}>+</Button>
           <Button size="icon" variant="ghost" className="rounded-full" onClick={() => cameraInputRef.current?.click()}><Camera className="size-5" /></Button>
           <Button size="icon" variant="ghost" className="rounded-full" onClick={() => imageInputRef.current?.click()}><ImagePlus className="size-5" /></Button>
           <Button size="icon" variant="ghost" className="rounded-full" onClick={isRecording ? stopRecording : startRecording}>{isRecording ? <Square className="size-5" /> : <Mic className="size-5" />}</Button>
-          <span className="rounded-full border px-2 text-sm text-muted-foreground">Auto</span>
           <div className="flex-1" />
           <Button
             size="icon"
@@ -527,7 +434,7 @@ function ChatPanel({
                 const attachmentText = attachments.map((item) => (item.kind === "audio" ? "Audio gravado" : "Imagem enviada")).join(" + ");
                 setMessages((prev) => [...prev, { id: `attachment-${Date.now()}`, side: "right", text: attachmentText }]);
               }
-              toast("Analisando...", { icon: "⏳" });
+              toast("Analisando...", { icon: "â³" });
               onAnalyze({ text: message, mode: "auto", attachments });
               setMessage("");
               setAttachments([]);
@@ -558,18 +465,18 @@ function AnalysisPanel({ loading, result, onDone }: { loading: boolean; result: 
       <div className="mx-auto grid size-20 place-items-center rounded-full bg-accent/10 shadow-[0_0_40px_rgba(91,77,255,0.28)]">
         <Sparkles className="size-9 animate-pulse text-accent" />
       </div>
-      <h2 className="mt-4 text-xl">{loading ? "Análise inteligente em andamento" : "Análise inteligente concluída"}</h2>
+      <h2 className="mt-4 text-xl">{loading ? "AnÃ¡lise inteligente em andamento" : "AnÃ¡lise inteligente concluÃ­da"}</h2>
       <p className="mt-1 text-sm text-muted-foreground">
-        {result?.summary ?? "Cruzando sintomas, imagem, áudio, área de risco, lotação das unidades e capacidade operacional."}
+        {result?.summary ?? "Cruzando sintomas, imagem, Ã¡udio, Ã¡rea de risco, lotaÃ§Ã£o das unidades e capacidade operacional."}
       </p>
       <div className="mt-5 space-y-3 text-left text-sm">
-        <Step done text="Texto, áudio e imagem normalizados pela API" />
-        <Step done text="Risco epidemiológico regional verificado" />
-        <Step done={!loading} text={result ? `Hipótese de triagem: ${result.possibleProblem}` : "Selecionando unidade responsável"} />
+        <Step done text="Texto, Ã¡udio e imagem normalizados pela API" />
+        <Step done text="Risco epidemiolÃ³gico regional verificado" />
+        <Step done={!loading} text={result ? `HipÃ³tese de triagem: ${result.possibleProblem}` : "Selecionando unidade responsÃ¡vel"} />
       </div>
       <Progress value={loading ? 78 : 100} className="mt-5 h-2" />
       <Button className="mt-5 w-full rounded-2xl bg-accent hover:bg-accent/90" onClick={onDone} disabled={loading}>
-        {loading ? "Aguardando IA..." : "Ver recomendação"}
+        {loading ? "Aguardando IA..." : "Ver recomendaÃ§Ã£o"}
       </Button>
     </Card>
   );
@@ -595,12 +502,12 @@ function RecommendationPanel({
   onRoute: () => void;
   onClose: () => void;
 }) {
-  const triage = result ?? fallbackTriage;
+  const triage = result ?? genericFallbackTriage;
   const ambulancePhone = triage.ambulancePhone || "192";
-  const unitPhone = triage.unitPhone || unit.phone || "Telefone não informado";
+  const unitPhone = triage.unitPhone || unit.phone || "Telefone nÃ£o informado";
   const routeInstruction =
     triage.routeInstruction ||
-    `Para ir por conta própria, siga a rota até ${unit.name}. Tempo estimado: ${unit.routeTime}.`;
+    `Para ir por conta prÃ³pria, siga a rota atÃ© ${unit.name}. Tempo estimado: ${unit.routeTime}.`;
 
   return (
     <Card className="fixed inset-x-3 bottom-24 z-[9999] max-h-[calc(100dvh-7.5rem)] overflow-auto rounded-3xl border-2 bg-card/95 p-4 shadow-2xl backdrop-blur md:left-6 md:right-auto md:w-[390px]">
@@ -608,10 +515,10 @@ function RecommendationPanel({
         <Badge className="bg-red-600 text-white hover:bg-red-600">Risco {triage.riskLevel}</Badge>
         <Button size="icon" variant="ghost" className="rounded-full" onClick={onClose}><X className="size-5" /></Button>
       </div>
-      <h2 className="mt-3 text-xl leading-tight">Recomendação automática</h2>
+      <h2 className="mt-3 text-xl leading-tight">RecomendaÃ§Ã£o automÃ¡tica</h2>
       <p className="mt-1 text-sm text-muted-foreground">{triage.recommendedAction}</p>
       <div className="mt-4 rounded-3xl border bg-background p-4">
-        <p className="text-sm text-muted-foreground">Hipótese de triagem</p>
+        <p className="text-sm text-muted-foreground">HipÃ³tese de triagem</p>
         <h3 className="text-base">{triage.possibleProblem}</h3>
         <div className="mt-2 flex flex-wrap gap-1.5">
           {triage.redFlags.map((flag) => (
@@ -622,7 +529,7 @@ function RecommendationPanel({
       <div className="mt-3 rounded-3xl border bg-background p-4">
         <p className="text-sm text-muted-foreground">Unidade indicada</p>
         <h3 className="text-lg">{unit.name}</h3>
-        <p className="text-sm text-muted-foreground">{unit.specialties.join(" • ")}</p>
+        <p className="text-sm text-muted-foreground">{unit.specialties.join(" â€¢ ")}</p>
         <div className="mt-3 grid grid-cols-3 gap-2">
           <Metric label="Espera" value={`${unit.waitTime} min`} />
           <Metric label="Rota" value={unit.routeTime} />
@@ -631,7 +538,7 @@ function RecommendationPanel({
       </div>
       <div className="mt-3 rounded-3xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-700 dark:text-red-200">
         <AlertTriangle className="mr-2 inline size-4" />
-        {triage.shouldCallSamu ? "Em caso de desmaio, confusão mental, manchas roxas, falta de ar ou piora rápida, ligue para o SAMU 192." : "Procure a unidade indicada e acompanhe sinais de piora."}
+        {triage.shouldCallSamu ? "Em caso de desmaio, confusÃ£o mental, manchas roxas, falta de ar ou piora rÃ¡pida, ligue para o SAMU 192." : "Procure a unidade indicada e acompanhe sinais de piora."}
       </div>
       <div className="mt-3 grid gap-2">
         <div className="rounded-3xl border bg-background p-3">
@@ -640,7 +547,7 @@ function RecommendationPanel({
               <Phone className="size-5" />
             </div>
             <div>
-              <p className="font-medium">Solicitar ambulância</p>
+              <p className="font-medium">Solicitar ambulÃ¢ncia</p>
               <p className="text-sm text-muted-foreground">SAMU: {ambulancePhone}</p>
               <p className="text-sm text-muted-foreground">Unidade: {unitPhone}</p>
             </div>
@@ -652,7 +559,7 @@ function RecommendationPanel({
               <Car className="size-5" />
             </div>
             <div>
-              <p className="font-medium">Ir por conta própria</p>
+              <p className="font-medium">Ir por conta prÃ³pria</p>
               <p className="text-sm text-muted-foreground">{routeInstruction}</p>
             </div>
           </div>
@@ -672,7 +579,7 @@ function AlertsPanel({ onClose, onOpenChat }: { onClose: () => void; onOpenChat:
       <div className="flex items-start justify-between">
         <div>
           <Badge className="mb-2 bg-accent text-white hover:bg-accent">Alertas regionais</Badge>
-          <h2 className="text-lg">Epidemiologia e vacinação</h2>
+          <h2 className="text-lg">Epidemiologia e vacinaÃ§Ã£o</h2>
         </div>
         <Button size="icon" variant="ghost" className="rounded-full" onClick={onClose}><X className="size-5" /></Button>
       </div>
@@ -709,7 +616,7 @@ function OfflinePanel({ onClose }: { onClose: () => void }) {
           </div>
           <div>
             <h2 className="text-lg">Modo offline</h2>
-            <p className="text-sm text-muted-foreground">Cartão SUS, rotas recentes, unidades salvas e checklist de sinais graves ficam disponíveis sem internet.</p>
+            <p className="text-sm text-muted-foreground">CartÃ£o SUS, rotas recentes, unidades salvas e checklist de sinais graves ficam disponÃ­veis sem internet.</p>
           </div>
         </div>
         <Button size="icon" variant="ghost" className="rounded-full" onClick={onClose}><X className="size-5" /></Button>
@@ -718,35 +625,66 @@ function OfflinePanel({ onClose }: { onClose: () => void }) {
   );
 }
 
-function RoutePanel({ unit, onClose }: { unit: HealthUnit; onClose: () => void }) {
+function RoutesPanel({
+  units,
+  selectedUnitId,
+  userLocation,
+  onSelectUnit,
+  onClose,
+}: {
+  units: HealthUnit[];
+  selectedUnitId?: string;
+  userLocation: UserLocation | null;
+  onSelectUnit: (unit: HealthUnit) => void;
+  onClose: () => void;
+}) {
+  const routeUnits = [...units]
+    .sort((a, b) => {
+      if (!userLocation) return a.waitTime - b.waitTime;
+      return distanceKm(userLocation, a) - distanceKm(userLocation, b);
+    })
+    .slice(0, 20);
+
   return (
-    <Card className="fixed inset-x-3 bottom-24 z-[9999] max-h-[calc(100dvh-7.5rem)] overflow-auto rounded-3xl border-2 bg-card/95 p-4 shadow-2xl backdrop-blur md:left-6 md:right-auto md:w-[390px]">
+    <Card className="fixed inset-x-3 bottom-24 z-[9999] max-h-[calc(100dvh-7.5rem)] overflow-auto rounded-3xl border-2 bg-card/95 p-4 shadow-2xl backdrop-blur md:left-6 md:right-auto md:w-[430px]">
       <div className="flex items-start justify-between">
         <div>
-          <Badge className="mb-2 bg-accent text-white hover:bg-accent">Rota ativa</Badge>
-          <h2 className="text-lg leading-tight">{unit.name}</h2>
-          <p className="text-sm text-muted-foreground">Saindo de Jacintinho • chegada estimada em {unit.routeTime}</p>
+          <Badge className="mb-2 bg-accent text-white hover:bg-accent">Rotas disponiveis</Badge>
+          <h2 className="text-lg leading-tight">Unidades proximas</h2>
+          <p className="text-sm text-muted-foreground">Compare hospitais, UPAs, UBS e farmacias carregadas no mapa.</p>
         </div>
         <Button size="icon" variant="ghost" className="rounded-full" onClick={onClose}><X className="size-5" /></Button>
       </div>
       <div className="mt-4 space-y-2 text-sm">
-        {["Siga pela Av. Fernandes Lima", "Acesse a Av. Siqueira Campos", "Entrada de urgência sinalizada à direita"].map((step, index) => (
-          <div key={step} className="flex items-center gap-3 rounded-2xl bg-muted p-3">
-            <span className="grid size-7 place-items-center rounded-full bg-accent text-xs text-white">{index + 1}</span>
-            <span>{step}</span>
-          </div>
+        {routeUnits.map((unit, index) => (
+          <button
+            key={unit.id}
+            className={`w-full rounded-2xl border p-3 text-left transition hover:bg-muted ${unit.id === selectedUnitId ? "border-accent bg-accent/10" : "bg-background"}`}
+            onClick={() => onSelectUnit(unit)}
+          >
+            <div className="flex items-start gap-3">
+              <span className="grid size-7 shrink-0 place-items-center rounded-full bg-accent text-xs text-white">{index + 1}</span>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium">{unit.name}</span>
+                  <Badge variant="secondary" className="text-xs">{unit.type}</Badge>
+                </div>
+                <p className="text-xs text-muted-foreground">{unit.address}</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {userLocation ? `${distanceKm(userLocation, unit).toFixed(1)} km - ` : ""}{unit.routeTime} - espera {unit.waitTime} min
+                </p>
+                <p className="mt-1 text-xs">{unit.specialties.join(", ") || "Atendimento em saude"}</p>
+              </div>
+            </div>
+          </button>
         ))}
       </div>
-      <Button className="mt-4 w-full rounded-2xl bg-primary hover:bg-primary/90">
-        Abrir navegação
-        <ArrowRight className="ml-2 size-4" />
-      </Button>
     </Card>
   );
 }
 
 export default function App() {
-  const [panel, setPanel] = useState<Panel>("onboarding");
+  const [panel, setPanel] = useState<Panel>(null);
   const [triageMode, setTriageMode] = useState<TriageMode>("text");
   const [selectedUnit, setSelectedUnit] = useState<HealthUnit | null>(null);
   const [userLocation, setUserLocation] = useState<UserLocation | null>(null);
@@ -754,13 +692,13 @@ export default function App() {
   const [triageLoading, setTriageLoading] = useState(false);
   const [gptHealth, setGptHealth] = useState<GptHealth>({ status: "checking", message: "verificando" });
   const [unreadAlerts, setUnreadAlerts] = useState(alertItems.length);
-  const [recommendedUnitId, setRecommendedUnitId] = useState("hge");
+  const [recommendedUnitId, setRecommendedUnitId] = useState("cnes-hge");
   const [allUnits, setAllUnits] = useState<HealthUnit[]>(healthUnits);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([
-    { id: "intro", side: "left", text: "Olá. Sou a IA de triagem do HospMap. Descreva seus sintomas, o que te incomoda ou qualquer informação relevante (ex: 'fui picado por um escorpião', 'febre alta'). Vou analisar e indicar a unidade mais apropriada." },
+    { id: "intro", side: "left", text: "OlÃ¡. Sou a IA de triagem do HospMap. Descreva seus sintomas, o que te incomoda ou qualquer informaÃ§Ã£o relevante (ex: 'fui picado por um escorpiÃ£o', 'febre alta'). Vou analisar e indicar a unidade mais apropriada." },
   ]);
   const recommendedUnit = useMemo(() => allUnits.find((unit) => unit.id === recommendedUnitId) ?? allUnits[0] ?? healthUnits[0], [allUnits, recommendedUnitId]);
-  const routeUnit = panel === "route" ? recommendedUnit : null;
+  const routeUnit = panel === "route" ? (selectedUnit ?? recommendedUnit) : null;
 
   useEffect(() => {
     let active = true;
@@ -796,7 +734,7 @@ export default function App() {
         }
       })
       .catch(() => {
-        toast.error("Não foi possível atualizar unidades do CNES", {
+        toast.error("NÃ£o foi possÃ­vel atualizar unidades do CNES", {
           description: "Usando base local do HospMap.",
         });
       });
@@ -814,8 +752,8 @@ export default function App() {
         setAllUnits(data.units);
       })
       .catch(() => {
-        toast.error("Não foi possível atualizar unidades pela localização", {
-          description: "Mantivemos unidades públicas próximas cadastradas.",
+        toast.error("NÃ£o foi possÃ­vel atualizar unidades pela localizaÃ§Ã£o", {
+          description: "Mantivemos unidades pÃºblicas prÃ³ximas cadastradas.",
         });
       });
   };
@@ -825,7 +763,7 @@ export default function App() {
     setSelectedUnit(null);
     setPanel("chat");
     toast.success("Triagem iniciada", {
-      description: "Texto, áudio, foto e perguntas rápidas disponíveis.",
+      description: "Texto, Ã¡udio, foto e perguntas rÃ¡pidas disponÃ­veis.",
     });
   };
 
@@ -863,18 +801,18 @@ export default function App() {
       if (!response.ok) throw new Error("Falha na triagem por IA");
 
       const data = await response.json();
-      const nextResult = { ...fallbackTriage, ...data } as TriageResult;
+      const nextResult = { ...genericFallbackTriage, ...data } as TriageResult;
       const nextUnit = allUnits.find((unit) => unit.id === nextResult.recommendedUnitId);
       if (!nextResult.unitPhone && nextUnit?.phone) {
         nextResult.unitPhone = nextUnit.phone;
       }
       setTriageResult(nextResult);
-      setRecommendedUnitId(nextResult.recommendedUnitId || "hge");
+      setRecommendedUnitId(nextResult.recommendedUnitId || allUnits[0]?.id || genericFallbackTriage.recommendedUnitId);
     } catch {
-      setTriageResult(fallbackTriage);
-      setRecommendedUnitId(fallbackTriage.recommendedUnitId);
-      toast.error("Usando recomendação local de segurança", {
-        description: "A API de IA não respondeu. Mantivemos o fluxo de urgência.",
+      setTriageResult({ ...genericFallbackTriage, recommendedUnitId: allUnits[0]?.id || genericFallbackTriage.recommendedUnitId });
+      setRecommendedUnitId(allUnits[0]?.id || genericFallbackTriage.recommendedUnitId);
+      toast.error("Usando recomendaÃ§Ã£o local de seguranÃ§a", {
+        description: "A API de IA nÃ£o respondeu. Mantivemos o fluxo de urgÃªncia.",
       });
     } finally {
       setTriageLoading(false);
@@ -899,8 +837,8 @@ export default function App() {
             showRouteToId={routeUnit?.id}
             onLocationChange={handleLocationChange}
             onLocationError={() => {
-              toast.error("Localização indisponível", {
-                description: "Selecione uma unidade no mapa ou libere a permissão do navegador.",
+              toast.error("LocalizaÃ§Ã£o indisponÃ­vel", {
+                description: "Selecione uma unidade no mapa ou libere a permissÃ£o do navegador.",
               });
             }}
             onSelectUnit={(unit) => {
@@ -910,7 +848,6 @@ export default function App() {
           />
 
 
-          {panel === "onboarding" && <OnboardingPanel onClose={() => setPanel(null)} />}
           {panel === "alerts" && <AlertsPanel onClose={() => setPanel(null)} onOpenChat={() => handleStartTriage("quick")} />}
           {panel === "offline" && <OfflinePanel onClose={() => setPanel(null)} />}
           {panel === "chat" && (
@@ -924,7 +861,18 @@ export default function App() {
           )}
           {panel === "analysis" && <AnalysisPanel loading={triageLoading} result={triageResult} onDone={() => setPanel("recommendation")} />}
           {panel === "recommendation" && <RecommendationPanel unit={recommendedUnit} result={triageResult} onClose={() => setPanel(null)} onRoute={() => setPanel("route")} />}
-          {panel === "route" && <RoutePanel unit={recommendedUnit} onClose={() => setPanel(null)} />}
+          {panel === "route" && (
+            <RoutesPanel
+              units={allUnits}
+              selectedUnitId={routeUnit?.id}
+              userLocation={userLocation}
+              onSelectUnit={(unit) => {
+                setSelectedUnit(unit);
+                setRecommendedUnitId(unit.id);
+              }}
+              onClose={() => setPanel(null)}
+            />
+          )}
           {selectedUnit && panel === null && (
             <UnitBottomSheet unit={selectedUnit} onClose={() => setSelectedUnit(null)} onRoute={() => setPanel("route")} />
           )}
@@ -954,3 +902,5 @@ export default function App() {
     </ThemeProvider>
   );
 }
+
+

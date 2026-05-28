@@ -1,4 +1,4 @@
-/// <reference types="node" />
+﻿/// <reference types="node" />
 import process from "process";
 import { Buffer } from "buffer";
 import OpenAI, { toFile } from "openai";
@@ -29,20 +29,45 @@ type HealthUnitInput = {
 const triageModel = process.env.OPENAI_TRIAGE_MODEL || "gpt-4o-mini";
 const transcriptionModel = process.env.OPENAI_TRANSCRIPTION_MODEL || "gpt-4o-mini-transcribe";
 
-const fallback = {
-  summary: "Sintomas com potencial gravidade em área de risco epidemiológico.",
-  possibleProblem: "Suspeita de síndrome infecciosa com sinais de alerta para meningite.",
-  riskLevel: "alto",
-  redFlags: ["Febre alta", "Rigidez na nuca", "Dor de cabeça forte", "Área com alerta ativo"],
-  recommendedAction:
-    "Procure atendimento de urgência imediatamente. Se houver piora rápida, confusão mental, manchas roxas ou desmaio, acione o SAMU 192.",
-  recommendedUnitId: "hge",
-  shouldCallSamu: true,
-  ambulancePhone: "192",
-  unitPhone: "(82) 3315-3200",
-  routeInstruction:
-    "Se for por conta própria, siga pela rota mais rápida até a emergência indicada e evite dirigir se houver tontura, confusão mental ou piora rápida.",
-  confidence: 0.72,
+const buildLocalFallback = (units: HealthUnitInput[] = [], text = "", attachments: Attachment[] = []) => {
+  const normalized = text.toLowerCase();
+  const hasImage = attachments.some((item) => item.kind === "image");
+  const hasAudio = attachments.some((item) => item.kind === "audio");
+  const emergencyWords = ["falta de ar", "desmaio", "convuls", "sangramento", "dor no peito", "acidente", "queimadura", "avc", "infarto"];
+  const primaryWords = ["vacina", "receita", "consulta", "pressao", "diabetes", "curativo", "exame"];
+  const isEmergency = emergencyWords.some((word) => normalized.includes(word));
+  const wantsPrimary = primaryWords.some((word) => normalized.includes(word));
+
+  const rankedUnits = [...units].sort((a, b) => {
+    const score = (unit: HealthUnitInput) => {
+      let value = unit.waitTime + (unit.currentOccupancy / Math.max(unit.capacity, 1)) * 60;
+      const type = unit.type.toLowerCase();
+      const services = `${unit.specialties.join(" ")} ${unit.medicines.join(" ")} ${unit.vaccines.join(" ")}`.toLowerCase();
+      if (isEmergency && (type.includes("hospital") || type.includes("upa") || services.includes("urg"))) value -= 90;
+      if (hasImage && (type.includes("hospital") || type.includes("upa") || services.includes("derm") || services.includes("urg"))) value -= 24;
+      if (hasAudio && (type.includes("hospital") || type.includes("upa"))) value -= 12;
+      if (wantsPrimary && (type.includes("ubs") || services.includes("vacin"))) value -= 70;
+      return value;
+    };
+    return score(a) - score(b);
+  });
+
+  const unit = rankedUnits[0];
+  return {
+    summary: "Analise local aplicada porque a IA externa nao respondeu ou nao esta configurada.",
+    possibleProblem: isEmergency ? "Sinais que podem exigir atendimento de urgencia." : "Queixa de saude a ser avaliada por atendimento presencial.",
+    riskLevel: isEmergency ? "alto" : "moderado",
+    redFlags: isEmergency ? ["Falta de ar", "Dor no peito", "Desmaio", "Sangramento intenso"] : ["Piora rapida", "Dor intensa", "Febre persistente"],
+    recommendedAction: isEmergency
+      ? "Procure urgencia imediatamente. Se houver risco imediato, acione o SAMU 192."
+      : "Procure a unidade indicada para avaliacao. Se houver piora rapida ou sintomas graves, acione o SAMU 192.",
+    recommendedUnitId: unit?.id || "",
+    shouldCallSamu: isEmergency,
+    ambulancePhone: "192",
+    unitPhone: unit?.phone,
+    routeInstruction: unit ? `Compare a rota ate ${unit.name} e outras unidades proximas no painel de rotas.` : "Libere sua localizacao para comparar rotas das unidades proximas.",
+    confidence: 0.58,
+  };
 };
 
 const parseDataUrl = (dataUrl: string) => {
@@ -67,8 +92,8 @@ export default async function handler(request: any, response: any) {
 
   if (!process.env.OPENAI_API_KEY) {
     return response.status(200).json({
-      ...fallback,
-      summary: "OPENAI_API_KEY não configurada. Resultado local de segurança retornado.",
+      ...buildLocalFallback(request.body?.units, request.body?.text, request.body?.attachments),
+      summary: "OPENAI_API_KEY nÃ£o configurada. Resultado local de seguranÃ§a retornado.",
     });
   }
 
@@ -113,9 +138,10 @@ export default async function handler(request: any, response: any) {
         text: [
           `Mensagem do paciente: ${text || "Sem texto informado."}`,
           `Modo escolhido: ${mode || "texto"}.`,
-          `Transcrição de áudio: ${audioTranscripts.join("\n") || "Nenhum áudio anexado."}`,
-          `Localização aproximada: ${location ? `${location.lat}, ${location.lng}, precisão ${location.accuracy || "desconhecida"}m` : "não informada"}.`,
-          `Unidades disponíveis: ${JSON.stringify(units)}`,
+          `TranscriÃ§Ã£o de Ã¡udio: ${audioTranscripts.join("\n") || "Nenhum Ã¡udio anexado."}`,
+          `Anexos recebidos: ${images.length} imagem(ns) e ${audios.length} audio(s). Considere obrigatoriamente todos os anexos enviados.`,
+          `LocalizaÃ§Ã£o aproximada: ${location ? `${location.lat}, ${location.lng}, precisÃ£o ${location.accuracy || "desconhecida"}m` : "nÃ£o informada"}.`,
+          `Unidades disponÃ­veis: ${JSON.stringify(units)}`,
         ].join("\n\n"),
       },
     ];
@@ -124,14 +150,14 @@ export default async function handler(request: any, response: any) {
       content.push({
         type: "input_image",
         image_url: image.dataUrl,
-        detail: "auto",
+        detail: "high",
       });
     }
 
     const aiResponse = await client.responses.create({
       model: triageModel,
       instructions:
-        "Você é um assistente de triagem em saúde pública no Brasil, integrado ao HospMap. Não faça diagnóstico definitivo. Analise texto, transcrição de áudio e imagens anexadas para estimar risco, sinais de alerta e unidade de atendimento mais adequada entre as unidades fornecidas, inclusive fora da cidade atual quando for mais adequado. Em sinais graves, recomende SAMU 192. Inclua também telefone para ambulância, telefone da unidade quando existir e orientação de rota caso a pessoa vá por conta própria. Responda somente JSON válido com os campos: summary, possibleProblem, riskLevel (baixo|moderado|alto|emergencia), redFlags array, recommendedAction, recommendedUnitId, shouldCallSamu boolean, ambulancePhone, unitPhone, routeInstruction, confidence number entre 0 e 1.",
+        "VocÃª Ã© um assistente de triagem em saÃºde pÃºblica no Brasil, integrado ao HospMap. NÃ£o faÃ§a diagnÃ³stico definitivo. Analise obrigatoriamente todo o texto, a transcriÃ§Ã£o de Ã¡udio e cada imagem anexada para estimar risco, sinais de alerta e unidade de atendimento mais adequada entre as unidades fornecidas. NÃ£o presuma uma doenÃ§a fixa: decida pelo conteÃºdo recebido e pelos serviÃ§os/capacidade das unidades. Em sinais graves, recomende SAMU 192. Inclua tambÃ©m telefone para ambulÃ¢ncia, telefone da unidade quando existir e orientaÃ§Ã£o de rota caso a pessoa vÃ¡ por conta prÃ³pria. Responda somente JSON vÃ¡lido com os campos: summary, possibleProblem, riskLevel (baixo|moderado|alto|emergencia), redFlags array, recommendedAction, recommendedUnitId, shouldCallSamu boolean, ambulancePhone, unitPhone, routeInstruction, confidence number entre 0 e 1.",
       input: [
         {
           role: "user",
@@ -142,17 +168,19 @@ export default async function handler(request: any, response: any) {
 
     const parsed = safeJson(aiResponse.output_text || "{}");
     return response.status(200).json({
-      ...fallback,
+      ...buildLocalFallback(units, text, attachments),
       ...parsed,
       recommendedUnitId: units.some((unit) => unit.id === parsed.recommendedUnitId)
         ? parsed.recommendedUnitId
-        : fallback.recommendedUnitId,
+        : buildLocalFallback(units, text, attachments).recommendedUnitId,
     });
   } catch (error) {
     console.error("triage-api-error", error);
     return response.status(200).json({
-      ...fallback,
-      summary: "Não foi possível concluir a análise externa. Resultado local de segurança retornado.",
+      ...buildLocalFallback(request.body?.units, request.body?.text, request.body?.attachments),
+      summary: "NÃ£o foi possÃ­vel concluir a anÃ¡lise externa. Resultado local de seguranÃ§a retornado.",
     });
   }
 }
+
+
