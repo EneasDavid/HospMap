@@ -28,10 +28,17 @@ type HealthUnitInput = {
 };
 
 const triageModel = process.env.OPENAI_TRIAGE_MODEL || "gpt-4o-mini";
+const visionModel = process.env.OPENAI_VISION_MODEL || "llama-4-scout-17b-16e-instruct";
 const transcriptionModel = process.env.OPENAI_TRANSCRIPTION_MODEL || "gpt-4o-mini-transcribe";
 const geminiModel = process.env.GEMINI_TRIAGE_MODEL || "gemini-1.5-flash";
 const aiProvider = (process.env.AI_PROVIDER || (process.env.GEMINI_API_KEY ? "gemini" : "openai")).toLowerCase();
-const openAICompatibleKey = process.env.OPENAI_API_KEY || process.env.GROQ_API_KEY;
+const cleanEnv = (value?: string) => value?.trim().replace(/^["']|["']$/g, "");
+const openAIBaseUrl = cleanEnv(process.env.OPENAI_BASE_URL);
+const isGroq = openAIBaseUrl?.includes("api.groq.com");
+const openAICompatibleKey = isGroq
+  ? cleanEnv(process.env.GROQ_API_KEY) || cleanEnv(process.env.OPENAI_API_KEY)
+  : cleanEnv(process.env.OPENAI_API_KEY) || cleanEnv(process.env.GROQ_API_KEY);
+const keyFormatError = isGroq && openAICompatibleKey && !openAICompatibleKey.startsWith("gsk_");
 
 type TriageResult = {
   summary: string;
@@ -93,7 +100,8 @@ const withRuleOverrides = (result: TriageResult, units: HealthUnitInput[], evide
   const strokeLike =
     /pior dor de cabeca da minha vida|pior dor da minha vida|avc|derrame|boca torta|fala enrolada|fraqueza em um lado|perda de forca/.test(text);
   const snakeLike = /cobra|serpente|ofidic|jararaca|cascavel|surucucu|coral/.test(text);
-  const deepWoundLike = /ferida aberta profunda|corte profundo|ponto|sutura|sangramento intenso|muito sangue|exposicao de tecido/.test(text);
+  const deepWoundLike =
+    /ferida aberta profunda|ferida profunda|ferimento profundo|corte profundo|corte fundo|laceracao|laceração|ponto|pontos|sutura|sangramento intenso|muito sangue|exposicao de tecido|exposição de tecido|aberta e profunda|aberto profundo/.test(text);
   const lightWoundLike = /arranhao|ferida leve|escoriacao|ralado|curativo simples/.test(text) && !deepWoundLike;
 
   if (strokeLike) {
@@ -192,8 +200,8 @@ const buildLocalFallback = (units: HealthUnitInput[] = [], text = "", attachment
   if (hasOnlyImageEvidence) {
     const unit = chooseUnit(units, "ubs");
     return {
-      summary: "Imagem recebida para triagem. Sem analise visual externa disponivel, o caminho seguro inicial e curativo em atencao primaria.",
-      possibleProblem: "Pode ser uma ferida leve ou arranhao que precisa de limpeza e curativo. Isto e triagem, nao diagnostico definitivo.",
+      summary: "Imagem recebida para triagem, mas a analise visual externa nao esta disponivel com a chave atual.",
+      possibleProblem: "Nao da para confirmar pela foto se a ferida e leve ou profunda sem um modelo de visao ativo. Isto e triagem, nao diagnostico definitivo.",
       riskLevel: "baixo",
       redFlags: ["Ferida profunda", "Sangramento intenso", "Pus", "Febre", "Dor piorando"],
       recommendedAction: unit
@@ -263,7 +271,7 @@ const safeJson = (value: string) => {
 const createOpenAIClient = () =>
   new OpenAI({
     apiKey: openAICompatibleKey,
-    baseURL: process.env.OPENAI_BASE_URL || undefined,
+    baseURL: openAIBaseUrl || undefined,
   });
 
 const buildSystemInstruction = (responseLanguageName: string) =>
@@ -273,6 +281,13 @@ export default async function handler(request: any, response: any) {
   if (request.method !== "POST") {
     response.setHeader("Allow", "POST");
     return response.status(405).json({ error: "Method not allowed" });
+  }
+
+  if (keyFormatError) {
+    return response.status(200).json({
+      ...buildLocalFallback(request.body?.units, request.body?.text, request.body?.attachments),
+      summary: "A chave configurada para Groq tem formato inválido. Use uma chave que comece com gsk_. Resultado local de segurança retornado.",
+    });
   }
 
   if (!openAICompatibleKey && !process.env.GEMINI_API_KEY) {
@@ -386,7 +401,7 @@ export default async function handler(request: any, response: any) {
       }
 
       const aiResponse = await client.chat.completions.create({
-        model: triageModel,
+        model: images.length > 0 ? visionModel : triageModel,
         messages: [
           { role: "system", content: instructions },
           { role: "user", content },
