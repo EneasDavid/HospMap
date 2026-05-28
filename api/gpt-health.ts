@@ -24,7 +24,7 @@ export default async function handler(request: any, response: any) {
     const result = await client.responses.create({
       model: triageModel,
       input: "Responda apenas OK.",
-      max_output_tokens: 8,
+      max_output_tokens: 10000,
     });
 
     return response.status(200).json({
@@ -39,7 +39,7 @@ export default async function handler(request: any, response: any) {
       ok: false,
       configured: true,
       model: triageModel,
-      message: "GPT connection failed",
+      message: "Assistente Virtual connection failed",
     });
   }
 }
