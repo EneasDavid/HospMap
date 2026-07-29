@@ -822,6 +822,12 @@ function UnitBottomSheet({
             </p>
           )}
           <p className="text-sm text-muted-foreground">{unit.address}</p>
+          {unit.phone && (
+            <a href={`tel:${unit.phone.replace(/\D/g, "")}`} className="mt-2 inline-flex items-center gap-1.5 text-sm text-teal-700 hover:underline dark:text-teal-300">
+              <Phone className="size-4" />
+              {unit.phone}
+            </a>
+          )}
         </div>
         <Button size="icon" variant="ghost" className="rounded-full" onClick={onClose}>
           <X className="size-5" />
@@ -2392,11 +2398,12 @@ export default function App() {
         />
         <main className="relative h-[calc(100dvh-4rem)]">
           <MapView
-            units={displayedUnits}
+            units={panel === "route" ? allUnits : displayedUnits}
             loading={unitsLoading || locationSearchLoading}
             focusLocation={userLocation}
             selectedUnitId={selectedUnit?.id}
             showRouteToId={routeUnit?.id}
+            hiddenUnitIds={panel === "route" && routeUnit ? allUnits.filter((u) => u.id !== routeUnit.id).map((u) => u.id) : []}
             onLocationChange={handleLocationChange}
             onLocationError={() => {
               setNeedsCityPrompt(true);

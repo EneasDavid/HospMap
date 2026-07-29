@@ -9,13 +9,7 @@ import {
   fingerprint,
   IdempotencyConflictError,
 } from "./_lib/resilience.ts";
-import {
-  PAM_SALGADINHO_ADDRESS,
-  PAM_SALGADINHO_LAT,
-  PAM_SALGADINHO_LNG,
-  PAM_SALGADINHO_NAME,
-  PAM_SALGADINHO_PHONE,
-} from "./_lib/pamSalgadinho.ts";
+import { PAM_SALGADINHO } from "./_lib/healthData.ts";
 
 type Attachment = {
   kind: "image" | "audio";
@@ -105,20 +99,20 @@ const helvioAutoUnit: HealthUnitInput = {
 
 const pamSalgadinhoUnit: HealthUnitInput = {
   id: "pam-salgadinho-bloco-i",
-  name: `${PAM_SALGADINHO_NAME} - Bloco I`,
+  name: `${PAM_SALGADINHO.name} - Bloco I`,
   type: "UBS",
   status: "normal",
   waitTime: 28,
-  lat: PAM_SALGADINHO_LAT,
-  lng: PAM_SALGADINHO_LNG,
+  lat: PAM_SALGADINHO.lat,
+  lng: PAM_SALGADINHO.lng,
   capacity: 90,
   currentOccupancy: 42,
   specialties: ["SAE", "IST", "HIV", "PEP", "PrEP", "Saúde sexual"],
   vaccines: ["Hepatite B", "HPV"],
   medicines: ["PEP", "PrEP", "Testes rápidos"],
-  address: PAM_SALGADINHO_ADDRESS,
+  address: PAM_SALGADINHO.address,
   routeTime: "14 min",
-  phone: PAM_SALGADINHO_PHONE,
+  phone: PAM_SALGADINHO.phone,
 };
 
 const normalize = (value = "") =>
