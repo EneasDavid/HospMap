@@ -1,5 +1,15 @@
 import { cachedQuery } from "./_lib/resilience.ts";
-import { PAM_SALGADINHO, findComplexByName } from "./_lib/healthData.ts";
+import {
+  PAM_BLOCKS_SOURCE,
+  PAM_CURRENT_SOURCE,
+  PAM_SALGADINHO_ADDRESS,
+  PAM_SALGADINHO_LAT,
+  PAM_SALGADINHO_LNG,
+  PAM_SALGADINHO_NAME,
+  PAM_SALGADINHO_PHONE,
+  matchesPamSalgadinho,
+  pamSalgadinhoSections,
+} from "./_lib/pamSalgadinho.ts";
 
 type CareLevel = "primario" | "secundario" | "terciario";
 
@@ -582,57 +592,54 @@ const reconcileComplexCoordinates = async (
 };
 
 // Casamento de nome ampliado para cobrir variantes já vistas no CNES ("PAM SALGADINHO",
-// Se o CNES registra um complexo sob múltiplos nomes ("PAM SALGADINHO", "PAM SALGADINHO SEDE"):
-// só o primeiro registro correspondente recebe os blocos, para não duplicar o badge "16 blocos" no mapa.
+// "PAM SALGADINHO SEDE"): só o primeiro registro correspondente recebe os blocos, para não
+// duplicar o badge "16 blocos" em dois pinos muito próximos no mapa.
 const enrichComplexSections = (units: HealthUnit[]) => {
   let attached = false;
   return units.map((unit) => {
-    if (!attached) {
-      const complex = findComplexByName(unit.name);
-      if (complex) {
-        attached = true;
-        return {
-          ...unit,
-          campusSections: complex.sections,
-          supplementalOfficialSources: [
-            ...unit.supplementalOfficialSources,
-            { name: "Prefeitura de Maceió — 16 blocos ativos", url: complex.sections[0].sourceUrl },
-            { name: "Prefeitura de Maceió — serviços atuais do PAM", url: complex.sections[8].sourceUrl },
-          ],
-        };
-      }
+    if (!attached && matchesPamSalgadinho(unit.name)) {
+      attached = true;
+      return {
+        ...unit,
+        campusSections: pamSalgadinhoSections,
+        supplementalOfficialSources: [
+          ...unit.supplementalOfficialSources,
+          { name: "Prefeitura de Maceió — 16 blocos ativos", url: PAM_BLOCKS_SOURCE },
+          { name: "Prefeitura de Maceió — serviços atuais do PAM", url: PAM_CURRENT_SOURCE },
+        ],
+      };
     }
     return unit;
   });
 };
 
-// Se nenhum registro do CNES casar com um complexo (ex.: instabilidade pontual do portal,
-// mudança de grafia), garanta que seus blocos continuem visíveis para a região
-// com uma unidade de referência, em vez de a seção simplesmente sumir.
-const buildComplexFallback = (complex: typeof PAM_SALGADINHO, origin: { lat: number; lng: number }): HealthUnit => {
-  const distanceKm = distanceBetween(origin.lat, origin.lng, complex.lat, complex.lng);
+// Se nenhum registro do CNES casar com o PAM Salgadinho (ex.: instabilidade pontual do
+// portal, mudança de grafia), garante que os 16 blocos continuem visíveis para Maceió/AL
+// com uma unidade de referência, em vez de a seção simplesmente sumir da UI.
+const buildPamSalgadinhoFallback = (origin: { lat: number; lng: number }): HealthUnit => {
+  const distanceKm = distanceBetween(origin.lat, origin.lng, PAM_SALGADINHO_LAT, PAM_SALGADINHO_LNG);
   return {
-    id: `${complex.id}-fallback`,
+    id: "pam-salgadinho-fallback",
     cnes: "",
     cnesUnitId: "",
-    name: complex.name,
+    name: PAM_SALGADINHO_NAME,
     type: "UBS",
     careLevel: "primario",
     status: "normal",
     waitTime: 0,
-    lat: complex.lat,
-    lng: complex.lng,
+    lat: PAM_SALGADINHO_LAT,
+    lng: PAM_SALGADINHO_LNG,
     capacity: 0,
     currentOccupancy: 0,
     specialties: ["Policlínica", "SAE", "IST", "HIV"],
     vaccines: [],
     medicines: [],
-    address: complex.address,
+    address: PAM_SALGADINHO_ADDRESS,
     routeTime: `${distanceKm.toFixed(1)} km`,
-    phone: complex.phone,
+    phone: PAM_SALGADINHO_PHONE,
     city: "Maceió",
     source: "Referência HospMap (indisponível no portal do CNES no momento)",
-    sourceUrl: complex.sections[0].sourceUrl,
+    sourceUrl: PAM_BLOCKS_SOURCE,
     verified: true,
     distanceKm,
     accessNote: "Unidade de referência mantida pelo HospMap; confirme dados junto ao portal do CNES quando disponível.",
@@ -643,12 +650,12 @@ const buildComplexFallback = (complex: typeof PAM_SALGADINHO, origin: { lat: num
     careClassificationReason: "Unidade de referência com sala de imunização e testagem cadastradas.",
     careClassificationBasis: "Referência HospMap",
     supplementalOfficialSources: [
-      { name: "Prefeitura de Maceió — 16 blocos ativos", url: complex.sections[0].sourceUrl },
-      { name: "Prefeitura de Maceió — serviços atuais do PAM", url: complex.sections[8].sourceUrl },
+      { name: "Prefeitura de Maceió — 16 blocos ativos", url: PAM_BLOCKS_SOURCE },
+      { name: "Prefeitura de Maceió — serviços atuais do PAM", url: PAM_CURRENT_SOURCE },
     ],
     mapEligible: true,
     resourceKind: "facility",
-    campusSections: complex.sections,
+    campusSections: pamSalgadinhoSections,
   };
 };
 
@@ -809,7 +816,7 @@ export default async function handler(request: any, response: any) {
     const hasPamWithBlocks = enrichedResources.some((unit) => (unit.campusSections?.length || 0) > 0);
     const units = enrichedResources.filter((unit) => unit.resourceKind === "facility");
     if (isMaceioAlagoas && !hasPamWithBlocks) {
-      units.push(buildComplexFallback(PAM_SALGADINHO, { lat, lng }));
+      units.push(buildPamSalgadinhoFallback({ lat, lng }));
     }
     const officialVehicles = enrichedResources.filter((unit) => unit.resourceKind === "official-vehicle");
 

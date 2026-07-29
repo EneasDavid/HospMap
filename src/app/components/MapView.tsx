@@ -230,7 +230,6 @@ interface MapViewProps {
   showRiskArea?: boolean;
   showRouteToId?: string;
   focusLocation?: UserLocation | null;
-  hiddenUnitIds?: string[];
 }
 
 export function MapView({
@@ -243,7 +242,6 @@ export function MapView({
   showRiskArea = false,
   showRouteToId,
   focusLocation,
-  hiddenUnitIds = [],
 }: MapViewProps) {
   const mapEl = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -257,10 +255,7 @@ export function MapView({
   const [locationStatus, setLocationStatus] = useState<"idle" | "asking" | "allowed" | "denied">("idle");
   const [showConsent, setShowConsent] = useState(() => !readLocationCookie());
 
-  const mappableUnits = useMemo(
-    () => units.filter((unit) => unit.mapEligible !== false && !hiddenUnitIds.includes(unit.id)),
-    [units, hiddenUnitIds],
-  );
+  const mappableUnits = useMemo(() => units.filter((unit) => unit.mapEligible !== false), [units]);
   const routeTarget = useMemo(
     () => mappableUnits.find((unit) => unit.id === showRouteToId),
     [showRouteToId, mappableUnits],
