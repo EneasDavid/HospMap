@@ -3,6 +3,19 @@ import process from "process";
 import { Buffer } from "buffer";
 import OpenAI, { toFile } from "openai";
 import { GoogleGenerativeAI } from "@google/generative-ai";
+import {
+  enqueueOutbox,
+  executeIdempotent,
+  fingerprint,
+  IdempotencyConflictError,
+} from "./_lib/resilience.ts";
+import {
+  PAM_SALGADINHO_ADDRESS,
+  PAM_SALGADINHO_LAT,
+  PAM_SALGADINHO_LNG,
+  PAM_SALGADINHO_NAME,
+  PAM_SALGADINHO_PHONE,
+} from "./_lib/pamSalgadinho.ts";
 
 type Attachment = {
   kind: "image" | "audio";
@@ -92,20 +105,20 @@ const helvioAutoUnit: HealthUnitInput = {
 
 const pamSalgadinhoUnit: HealthUnitInput = {
   id: "pam-salgadinho-bloco-i",
-  name: "PAM Salgadinho - Bloco I",
+  name: `${PAM_SALGADINHO_NAME} - Bloco I`,
   type: "UBS",
   status: "normal",
   waitTime: 28,
-  lat: -9.6658,
-  lng: -35.7357,
+  lat: PAM_SALGADINHO_LAT,
+  lng: PAM_SALGADINHO_LNG,
   capacity: 90,
   currentOccupancy: 42,
   specialties: ["SAE", "IST", "HIV", "PEP", "PrEP", "Saúde sexual"],
   vaccines: ["Hepatite B", "HPV"],
   medicines: ["PEP", "PrEP", "Testes rápidos"],
-  address: "Av. do Ferroviário / R. Mizael Domingues, 241, Centro, Maceió - AL",
+  address: PAM_SALGADINHO_ADDRESS,
   routeTime: "14 min",
-  phone: "(82) 3312-5290",
+  phone: PAM_SALGADINHO_PHONE,
 };
 
 const normalize = (value = "") =>
@@ -114,7 +127,13 @@ const normalize = (value = "") =>
     .replace(/\p{Diacritic}/gu, "")
     .toLowerCase();
 
-const ensureReferralUnits = (units: HealthUnitInput[] = []) => {
+const isMaceioAlagoas = (municipality?: string, municipalityCode?: string) => {
+  if (municipalityCode && normalize(municipalityCode).startsWith("27")) return true;
+  return normalize(municipality || "") === "maceio";
+};
+
+const ensureReferralUnits = (units: HealthUnitInput[] = [], municipality?: string, municipalityCode?: string) => {
+  if (!isMaceioAlagoas(municipality, municipalityCode)) return [...units];
   const hasHelvio = units.some((unit) => normalize(`${unit.id} ${unit.name}`).includes("helvio"));
   const hasPam = units.some((unit) => /pam|salgadinho|bloco i|bloco-i/.test(normalize(`${unit.id} ${unit.name} ${unit.specialties?.join(" ") || ""}`)));
   return [...units, ...(hasHelvio ? [] : [helvioAutoUnit]), ...(hasPam ? [] : [pamSalgadinhoUnit])];
@@ -179,7 +198,7 @@ const visualCareKind = (result: TriageResult, evidence = ""): UnitKind | null =>
     return "pam";
   }
 
-  if (/picad|mordid|ferroada|cobra|escorpiao|aranha|lacraia|dengue|zika|chikungunya|malaria|leptospirose|leishmaniose|raiva|infectologia|doenca tropical|doenca infecciosa/.test(text)) {
+  if (/picad|mordid|ferroada|cobra|escorpiao|aranha|lacraia|dengue|zika|chikungunya|malaria|leptospirose|leishmaniose|raiva.*mordid|mordid.*raiva|infectologia|doenca tropical|doenca infecciosa/.test(text)) {
     return "helvio";
   }
 
@@ -226,10 +245,15 @@ const withRuleOverrides = (result: TriageResult, units: HealthUnitInput[], evide
       text,
     );
   const tropicalLike =
-    /doenca tropical|doenca infecciosa|infectologia|dengue|zika|chikungunya|chicungunha|malaria|febre amarela|leptospirose|calazar|leishmaniose|hanseniase|tuberculose|meningite|hepatite|raiva|febre alta com manchas|febre persistente|febre e dor no corpo|febre com sangramento/.test(
+    /doenca tropical|doenca infecciosa|infectologia|dengue|zika|chikungunya|chicungunha|malaria|febre amarela|leptospirose|calazar|leishmaniose|hanseniase|tuberculose|meningite|hepatite|febre alta com manchas|febre persistente|febre e dor no corpo|febre com sangramento/.test(
       text,
     );
-  const dogRabiesLike = /mordid.*cachorr|cachorr.*mordid|cao.*mordid|mordid.*cao|raiva/.test(text);
+  const bittenByAnimalLike = /mordid|mordeu|me morde|cachorr.*mordeu|mordeu.*cachorr|arranhou.*animal|animal.*arranhou/.test(text);
+  const dogRabiesLike =
+    /mordid.*cachorr|cachorr.*mordid|cao.*mordid|mordid.*cao/.test(text) || (bittenByAnimalLike && /raiva/.test(text));
+  // Pergunta informativa (ex.: "qual o ponto de vacina contra a raiva?") nao e uma exposicao em curso:
+  // so deve cair aqui quando nao ha relato de mordida/contato com animal.
+  const rabiesVaccineInfoLike = /raiva|antirrabic/.test(text) && /vacin|imuniz/.test(text) && !bittenByAnimalLike;
   const tetanusLike =
     /tetano|tétano|pisei.*prego|prego.*pe|prego enferrujado|ferro enferrujado|metal enferrujado|ferida suja|corte sujo|perfurei.*pe|perfuracao.*pe|perfuração.*pe/.test(
       text,
@@ -276,13 +300,49 @@ const withRuleOverrides = (result: TriageResult, units: HealthUnitInput[], evide
       redFlags: ["Exposicao sexual", "Risco de IST", "Avaliacao de PEP se recente"],
       recommendedAction: unit
         ? `E recomendado procurar ${unit.name} para testes, orientacao e avaliacao de PEP/PrEP ou IST. Se a exposicao foi recente, procure atendimento o quanto antes.`
-        : "E recomendado procurar o PAM Salgadinho - Bloco I ou servico de referencia em IST para testes, orientacao e avaliacao de PEP/PrEP.",
+        : "E recomendado procurar um servico de referencia em IST/testagem (CTA, SAE ou UBS de referencia) para testes, orientacao e avaliacao de PEP/PrEP. Nao localizamos, na base oficial disponivel agora, uma unidade de referencia cadastrada nesta area.",
       recommendedUnitId: unit?.id || result.recommendedUnitId,
       shouldCallSamu: false,
       ambulancePhone: "192",
       unitPhone: unit?.phone || result.unitPhone,
       routeInstruction: unit ? `Siga para ${unit.name}; informe quando ocorreu a exposicao e se houve sintomas.` : result.routeInstruction,
       confidence: Math.max(result.confidence || 0, 0.9),
+    };
+  }
+
+  if (rabiesVaccineInfoLike) {
+    const vaccineCandidates = [...units]
+      .filter(
+        (unit) =>
+          (unit.vaccines && unit.vaccines.length > 0) || /imuniz/.test(normalize(unit.specialties?.join(" ") || "")),
+      )
+      .sort((a, b) => {
+        const load = (unit: HealthUnitInput) => unit.waitTime + (unit.currentOccupancy / Math.max(unit.capacity, 1)) * 60;
+        return load(a) - load(b);
+      });
+    const unit = vaccineCandidates[0];
+    return {
+      ...result,
+      summary: unit
+        ? "Busca por ponto de vacinacao, sem relato de mordida ou contato com animal."
+        : "Busca por ponto de vacinacao contra raiva, mas nao ha unidade com sala de imunizacao cadastrada na base oficial disponivel agora.",
+      possibleProblem:
+        "Nao ha relato de exposicao (mordida, arranhao ou contato com animal), entao isto e uma busca informativa, nao uma triagem de emergencia.",
+      riskLevel: "baixo",
+      woundSeverity: "nenhuma",
+      careLevel: "primario",
+      redFlags: [],
+      recommendedAction: unit
+        ? `Na base oficial (CNES), ${unit.name} tem sala de imunizacao cadastrada. O cadastro nao informa qual imunobiologico esta em estoque no momento: ligue antes para confirmar se a vacina antirrabica esta disponivel.`
+        : "Nao localizamos, na base oficial disponivel agora, uma unidade com sala de imunizacao cadastrada nesta area. Ligue para a secretaria de saude do seu municipio para confirmar o posto de vacinacao antirrabica mais proximo.",
+      recommendedUnitId: unit?.id || "",
+      shouldCallSamu: false,
+      ambulancePhone: "192",
+      unitPhone: unit?.phone,
+      routeInstruction: unit
+        ? `Siga para ${unit.name} e confirme por telefone a disponibilidade da vacina antirrabica antes de sair.`
+        : "Nenhuma unidade com sala de imunizacao cadastrada foi encontrada perto de voce na base oficial.",
+      confidence: unit ? 0.7 : 0.5,
     };
   }
 
@@ -502,9 +562,9 @@ const createOpenAIClient = () =>
   });
 
 const buildSystemInstruction = (responseLanguageName: string) =>
-  `Você é um assistente de triagem em saúde pública no Brasil, integrado ao HospMap. Não faça diagnóstico definitivo. Use a IA para reconhecer padrões no texto, áudio e imagem: sintomas, gravidade provável, sinais de alerta, evidências visuais e grau de ferida. Quando houver imagem, analise obrigatoriamente a imagem enviada e descreva no JSON o que é visualmente provável: arranhão/escoriação, ferida superficial, ferida aberta, corte profundo, sangramento, secreção/pus, vermelhidão ao redor, inchaço, queimadura, mordida/picada ou sinais de infecção. Não responda que falta modelo de visão se uma imagem foi anexada; classifique com incerteza quando necessário e ajuste confidence. Classifique feridas em woundSeverity: nenhuma para ausência de ferida; leve para arranhão, ralado, escoriação ou ferida superficial sem abertura profunda; moderada para ferida aberta pequena, vermelhidão importante, secreção leve ou queimadura limitada; profunda para corte aberto/fundo, bordas separadas, possível necessidade de ponto ou tecido exposto; grave para sangramento intenso, necrose, grande área, queimadura extensa, mordida/picada relevante ou sinais sistêmicos. Classifique o nível de atendimento em careLevel: primario para UBS/postinho/curativo simples; secundario para UPA/urgência/pontos/sutura/observação; terciario para hospital especializado/alta complexidade/acidente ofídico/soro/infectologia/doenças tropicais/UTI. Regra de unidade por imagem: woundSeverity leve + careLevel primario deve indicar UBS/postinho; woundSeverity moderada com sinais de infecção, profunda ou careLevel secundario deve indicar UPA; woundSeverity grave ou careLevel terciario deve indicar hospital especializado. A decisão de unidade deve respeitar as unidades fornecidas e o nível de cuidado. Casos de pior dor de cabeça da vida, dor de cabeça súbita/explosiva, AVC, fraqueza em um lado, fala enrolada, confusão, dor no peito, falta de ar, desmaio ou piora rápida devem indicar UPA/emergência e recomendar SAMU 192. Mordida de cachorro/cão ou suspeita de raiva deve preferir Hospital Escola Dr. Hélvio Auto/HDT para avaliação de raiva e infecção. Ferimento com risco de tétano, como pisar em prego, prego/ferro/metal enferrujado, corte sujo ou ferida perfurante suja, deve indicar UBS/postinho para limpeza, curativo e avaliação vacinal. Sexo sem camisinha, rompimento de preservativo, exposição sexual, risco de IST/HIV, PEP, PrEP, sífilis, gonorreia ou sintomas genitais devem indicar PAM Salgadinho - Bloco I. Qualquer outra picada, mordida ou ferroada, incluindo cobra, escorpião, aranha, lacraia, abelha, marimbondo, mosquito ou carrapato, deve preferir o Hospital Escola Dr. Hélvio Auto. Doenças tropicais ou infecciosas no geral, incluindo dengue, zika, chikungunya, malária, febre amarela, leptospirose, leishmaniose, meningite, hepatite, raiva, febre persistente com manchas ou sangramento, também devem preferir o Hospital Escola Dr. Hélvio Auto. Ferida leve/arranhão/escoriação deve ir para UBS/postinho; ferida profunda/corte fundo/precisa de ponto/sutura/sangramento intenso deve ir para UPA. Responda em ${responseLanguageName}. Responda somente JSON válido com os campos: summary, possibleProblem, riskLevel (baixo|moderado|alto|emergencia), woundSeverity (nenhuma|leve|moderada|profunda|grave), careLevel (primario|secundario|terciario), redFlags array, recommendedAction, recommendedUnitId, shouldCallSamu boolean, ambulancePhone, unitPhone, routeInstruction, confidence number entre 0 e 1.`;
+  `Você é um assistente de triagem em saúde pública no Brasil, integrado ao HospMap. Não faça diagnóstico definitivo. Use a IA para reconhecer padrões no texto, áudio e imagem: sintomas, gravidade provável, sinais de alerta, evidências visuais e grau de ferida. Quando houver imagem, analise obrigatoriamente a imagem enviada e descreva no JSON o que é visualmente provável: arranhão/escoriação, ferida superficial, ferida aberta, corte profundo, sangramento, secreção/pus, vermelhidão ao redor, inchaço, queimadura, mordida/picada ou sinais de infecção. Não responda que falta modelo de visão se uma imagem foi anexada; classifique com incerteza quando necessário e ajuste confidence. Classifique feridas em woundSeverity: nenhuma para ausência de ferida; leve para arranhão, ralado, escoriação ou ferida superficial sem abertura profunda; moderada para ferida aberta pequena, vermelhidão importante, secreção leve ou queimadura limitada; profunda para corte aberto/fundo, bordas separadas, possível necessidade de ponto ou tecido exposto; grave para sangramento intenso, necrose, grande área, queimadura extensa, mordida/picada relevante ou sinais sistêmicos. Classifique o nível de atendimento em careLevel: primario para UBS/postinho/curativo simples; secundario para UPA/urgência/pontos/sutura/observação; terciario para hospital especializado/alta complexidade/acidente ofídico/soro/infectologia/doenças tropicais/UTI. Regra de unidade por imagem: woundSeverity leve + careLevel primario deve indicar UBS/postinho; woundSeverity moderada com sinais de infecção, profunda ou careLevel secundario deve indicar UPA; woundSeverity grave ou careLevel terciario deve indicar hospital especializado. A decisão de unidade deve respeitar as unidades fornecidas e o nível de cuidado. Casos de pior dor de cabeça da vida, dor de cabeça súbita/explosiva, AVC, fraqueza em um lado, fala enrolada, confusão, dor no peito, falta de ar, desmaio ou piora rápida devem indicar UPA/emergência e recomendar SAMU 192. Mordida de cachorro/cão com relato de exposição em curso deve preferir Hospital Escola Dr. Hélvio Auto/HDT para avaliação de raiva e infecção, com riskLevel alto. Se a mensagem apenas pergunta onde tomar a vacina/imunização contra raiva, sem relato de mordida, arranhão ou contato recente com animal, isso é uma busca informativa: use riskLevel baixo e careLevel primario, e recomende apenas uma unidade que conste explicitamente nas unidades fornecidas com sala de imunização cadastrada; nunca afirme que uma vacina específica está disponível no momento, pois essa informação não está na base fornecida — instrua o usuário a confirmar por telefone. Ferimento com risco de tétano, como pisar em prego, prego/ferro/metal enferrujado, corte sujo ou ferida perfurante suja, deve indicar UBS/postinho para limpeza, curativo e avaliação vacinal. Sexo sem camisinha, rompimento de preservativo, exposição sexual, risco de IST/HIV, PEP, PrEP, sífilis, gonorreia ou sintomas genitais devem indicar PAM Salgadinho - Bloco I. Qualquer outra picada, mordida ou ferroada, incluindo cobra, escorpião, aranha, lacraia, abelha, marimbondo, mosquito ou carrapato, deve preferir o Hospital Escola Dr. Hélvio Auto. Doenças tropicais ou infecciosas no geral, incluindo dengue, zika, chikungunya, malária, febre amarela, leptospirose, leishmaniose, meningite, hepatite, raiva, febre persistente com manchas ou sangramento, também devem preferir o Hospital Escola Dr. Hélvio Auto. Ferida leve/arranhão/escoriação deve ir para UBS/postinho; ferida profunda/corte fundo/precisa de ponto/sutura/sangramento intenso deve ir para UPA. Responda em ${responseLanguageName}. Responda somente JSON válido com os campos: summary, possibleProblem, riskLevel (baixo|moderado|alto|emergencia), woundSeverity (nenhuma|leve|moderada|profunda|grave), careLevel (primario|secundario|terciario), redFlags array, recommendedAction, recommendedUnitId, shouldCallSamu boolean, ambulancePhone, unitPhone, routeInstruction, confidence number entre 0 e 1.`;
 
-export default async function handler(request: any, response: any) {
+async function executeTriageCommand(request: any, response: any) {
   response.setHeader("Cache-Control", "no-store, max-age=0");
 
   if (request.method !== "POST") {
@@ -513,7 +573,7 @@ export default async function handler(request: any, response: any) {
   }
 
   if (keyFormatError) {
-    const triageUnits = ensureReferralUnits(request.body?.units);
+    const triageUnits = ensureReferralUnits(request.body?.units, request.body?.municipality, request.body?.municipalityCode);
     const fallback = buildLocalFallback(triageUnits, request.body?.text, request.body?.attachments);
     return response.status(200).json({
       ...attachRecommendedUnit(fallback, triageUnits),
@@ -522,7 +582,7 @@ export default async function handler(request: any, response: any) {
   }
 
   if (!openAICompatibleKey && !process.env.GEMINI_API_KEY) {
-    const triageUnits = ensureReferralUnits(request.body?.units);
+    const triageUnits = ensureReferralUnits(request.body?.units, request.body?.municipality, request.body?.municipalityCode);
     const fallback = buildLocalFallback(triageUnits, request.body?.text, request.body?.attachments);
     return response.status(200).json({
       ...attachRecommendedUnit(fallback, triageUnits),
@@ -540,6 +600,8 @@ export default async function handler(request: any, response: any) {
       location,
       units = [],
       language,
+      municipality,
+      municipalityCode,
     }: {
       text?: string;
       mode?: string;
@@ -547,9 +609,11 @@ export default async function handler(request: any, response: any) {
       location?: { lat: number; lng: number; accuracy?: number } | null;
       units?: HealthUnitInput[];
       language?: string;
+      municipality?: string;
+      municipalityCode?: string;
     } = request.body || {};
 
-    const triageUnits = ensureReferralUnits(units);
+    const triageUnits = ensureReferralUnits(units, municipality, municipalityCode);
 
     const supportedLanguages: Record<string, string> = {
       PT: "português",
@@ -678,7 +742,7 @@ export default async function handler(request: any, response: any) {
     if (shouldLogAiError(error)) console.error("triage-api-error", error);
     const authFailed = (error as any)?.status === 401 || (error as any)?.code === "invalid_api_key";
     const modelFailed = (error as any)?.status === 404 || (error as any)?.code === "model_not_found";
-    const triageUnits = ensureReferralUnits(request.body?.units);
+    const triageUnits = ensureReferralUnits(request.body?.units, request.body?.municipality, request.body?.municipalityCode);
     const fallback = buildLocalFallback(triageUnits, request.body?.text, request.body?.attachments);
     return response.status(200).json({
       ...attachRecommendedUnit(fallback, triageUnits),
@@ -688,5 +752,63 @@ export default async function handler(request: any, response: any) {
           ? "O modelo configurado nao existe nesse provedor. Resultado local de segurança retornado."
         : "Não foi possível concluir a análise externa. Resultado local de segurança retornado.",
     });
+  }
+}
+
+export default async function handler(request: any, response: any) {
+  if (request.method !== "POST") return executeTriageCommand(request, response);
+
+  const key = String(request.headers?.["idempotency-key"] || request.headers?.["Idempotency-Key"] || "").trim();
+  if (!key) {
+    response.setHeader("Idempotency-Status", "not-requested");
+    return executeTriageCommand(request, response);
+  }
+  if (key.length < 16 || key.length > 160) {
+    return response.status(400).json({ error: "Idempotency-Key deve conter entre 16 e 160 caracteres" });
+  }
+
+  const capture = async () => {
+    let status = 200;
+    const headers: Record<string, string> = {};
+    const capturedResponse = {
+      setHeader(name: string, value: unknown) {
+        headers[name] = String(value);
+        return this;
+      },
+      status(code: number) {
+        status = code;
+        return this;
+      },
+      json(body: unknown) {
+        return { status, body, headers };
+      },
+    };
+    const result = await executeTriageCommand(request, capturedResponse);
+    const envelope = result && typeof result === "object" && "status" in result
+      ? result
+      : { status, body: result, headers };
+    enqueueOutbox("triage.completed", {
+      idempotencyKeyHash: fingerprint(key),
+      status: envelope.status,
+      riskLevel: String((envelope.body as any)?.riskLevel || "indisponivel"),
+      careLevel: String((envelope.body as any)?.careLevel || "indisponivel"),
+    });
+    return envelope;
+  };
+
+  try {
+    const { result, replayed } = await executeIdempotent(
+      `command:triage:${key}`,
+      fingerprint(request.body),
+      capture,
+    );
+    Object.entries(result.headers).forEach(([name, value]) => response.setHeader(name, value));
+    response.setHeader("Idempotency-Status", replayed ? "replayed" : "created");
+    return response.status(result.status).json(result.body);
+  } catch (error) {
+    if (error instanceof IdempotencyConflictError) {
+      return response.status(409).json({ error: error.message });
+    }
+    throw error;
   }
 }

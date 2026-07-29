@@ -1,3 +1,50 @@
 @import './fonts.css';
 @import './tailwind.css';
 @import './theme.css';
+
+/*
+ * Contenção defensiva do painel CNES. Também cobre a marcação antiga
+ * `group/block` que pode permanecer no DOM durante uma atualização HMR.
+ */
+#unit-details-panel,
+#unit-details-panel * {
+  box-sizing: border-box;
+}
+
+#unit-details-panel {
+  max-width: calc(100vw - 1rem) !important;
+  contain: inline-size;
+}
+
+#unit-details-panel [data-campus-list],
+#unit-details-panel [data-campus-section],
+#unit-details-panel details[class~="group/block"] {
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  overflow-x: hidden;
+}
+
+#unit-details-panel [data-campus-section] > button,
+#unit-details-panel details[class~="group/block"] > summary {
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+}
+
+#unit-details-panel [data-campus-section] span,
+#unit-details-panel details[class~="group/block"] span,
+#unit-details-panel details[class~="group/block"] p,
+#unit-details-panel details[class~="group/block"] a {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+@media (max-width: 480px) {
+  #unit-details-panel {
+    width: calc(100vw - 1rem) !important;
+    max-height: 72dvh !important;
+  }
+}

@@ -15,8 +15,12 @@ import { Card } from "./ui/card";
 
 export interface HealthUnit {
   id: string;
+  cnes?: string;
+  cnesUnitId?: string;
   name: string;
-  type: "UBS" | "UPA" | "Hospital" | "Emergência";
+  officialRegisteredName?: string;
+  type: "UBS" | "UPA" | "Hospital" | "Emergência" | "Especializada" | "Farmácia";
+  careLevel?: "primario" | "secundario" | "terciario";
   status: "normal" | "alta-demanda" | "lotado";
   waitTime: number;
   lat: number;
@@ -31,6 +35,29 @@ export interface HealthUnit {
   phone?: string;
   city?: string;
   source?: string;
+  sourceUrl?: string;
+  verified?: boolean;
+  lastUpdated?: string;
+  distanceKm?: number;
+  accessNote?: string;
+  positionSource?: "CNES" | "CNES vinculado" | "Google Places" | "OpenStreetMap" | "Endereço CNES geocodificado";
+  openingHours?: Array<{ day: string; start: string; end: string }>;
+  alwaysOpen?: boolean;
+  officialEstablishmentType?: string;
+  careClassificationReason?: string;
+  careClassificationBasis?: string;
+  supplementalOfficialSources?: Array<{ name: string; url: string }>;
+  mapEligible?: boolean;
+  coordinateWarning?: string;
+  resourceKind?: "facility" | "official-vehicle";
+  coLocatedUnits?: HealthUnit[];
+  campusSections?: Array<{
+    code: string;
+    name: string;
+    services: string[];
+    status: "confirmed" | "not-detailed";
+    sourceUrl: string;
+  }>;
 }
 
 export interface UserLocation {
@@ -39,200 +66,24 @@ export interface UserLocation {
   accuracy?: number;
 }
 
-export const healthUnits: HealthUnit[] = [
-  {
-    id: "ubs-jacintinho",
-    name: "UBS Jacintinho",
-    type: "UBS",
-    status: "normal",
-    waitTime: 18,
-    lat: -9.6367,
-    lng: -35.7245,
-    capacity: 54,
-    currentOccupancy: 22,
-    specialties: ["Clínico Geral", "Pediatria", "Vacinação"],
-    vaccines: ["Influenza", "COVID-19", "Tríplice viral"],
-    medicines: ["Dipirona", "Losartana", "Metformina"],
-    address: "R. Afonso Pena, Jacintinho",
-    routeTime: "11 min",
-    phone: "(82) 3312-5400",
-    city: "Maceió",
-    source: "HospMap",
-  },
-  {
-    id: "upa-benedito",
-    name: "UPA Benedito Bentes",
-    type: "UPA",
-    status: "alta-demanda",
-    waitTime: 48,
-    lat: -9.5723,
-    lng: -35.7462,
-    capacity: 96,
-    currentOccupancy: 73,
-    specialties: ["Urgência", "Pediatria", "Observação"],
-    vaccines: [],
-    medicines: ["Antitérmicos", "Soro", "Antibióticos"],
-    address: "Av. Cachoeira do Meirim, Benedito Bentes",
-    routeTime: "24 min",
-    phone: "(82) 3312-5900",
-    city: "Maceió",
-    source: "HospMap",
-  },
-  {
-    id: "hge",
-    name: "Hospital Geral do Estado",
-    type: "Hospital",
-    status: "alta-demanda",
-    waitTime: 92,
-    lat: -9.6629,
-    lng: -35.7392,
-    capacity: 210,
-    currentOccupancy: 166,
-    specialties: ["Emergência", "Infectologia", "UTI", "Neurologia"],
-    vaccines: [],
-    medicines: ["Antibióticos EV", "Soro", "Analgesia"],
-    address: "Av. Siqueira Campos, Trapiche da Barra",
-    routeTime: "16 min",
-    phone: "(82) 3315-3200",
-    city: "Maceió",
-    source: "HospMap",
-  },
-  {
-    id: "helvio-auto",
-    name: "Hospital Escola Dr. Hélvio Auto (HEHA/HDT)",
-    type: "Hospital",
-    status: "normal",
-    waitTime: 54,
-    lat: -9.6743469,
-    lng: -35.7586668,
-    capacity: 110,
-    currentOccupancy: 68,
-    specialties: ["Infectologia", "HDT", "HEHA", "Acidentes por animais peçonhentos", "Emergência"],
-    vaccines: [],
-    medicines: ["Soro antiofídico", "Antibióticos EV", "Analgesia"],
-    address: "R. Dr. Milton Ramires, Trapiche da Barra, Maceió",
-    routeTime: "15 min",
-    phone: "(82) 3315-6828",
-    city: "Maceió",
-    source: "OpenStreetMap/HospMap",
-  },
-  {
-    id: "hupaa-ufal",
-    name: "Hospital Universitário Prof. Alberto Antunes (HU/HUPAA)",
-    type: "Hospital",
-    status: "normal",
-    waitTime: 62,
-    lat: -9.5591244,
-    lng: -35.7791339,
-    capacity: 180,
-    currentOccupancy: 112,
-    specialties: ["Hospital Universitário", "HU", "HUPAA", "Alta complexidade", "Clínica médica"],
-    vaccines: [],
-    medicines: ["Hospitalar", "Exames", "Especialidades"],
-    address: "Av. Lourival Melo Mota, Cidade Universitária, Maceió",
-    routeTime: "32 min",
-    phone: "(82) 3202-3800",
-    city: "Maceió",
-    source: "OpenStreetMap/HospMap",
-  },
-  {
-    id: "hepr",
-    name: "Hospital Escola Portugal Ramalho (HE/HEPR)",
-    type: "Hospital",
-    status: "normal",
-    waitTime: 44,
-    lat: -9.6443155,
-    lng: -35.7399532,
-    capacity: 120,
-    currentOccupancy: 64,
-    specialties: ["Hospital Escola", "HE", "HEPR", "Psiquiatria", "Saúde mental"],
-    vaccines: [],
-    medicines: ["Hospitalar", "Saúde mental"],
-    address: "R. Oldemburgo da Silva Paranhos, Farol, Maceió",
-    routeTime: "18 min",
-    phone: "(82) 3315-2491",
-    city: "Maceió",
-    source: "OpenStreetMap/HospMap",
-  },
-  {
-    id: "pam-salgadinho-bloco-i",
-    name: "PAM Salgadinho - Bloco I",
-    type: "UBS",
-    status: "normal",
-    waitTime: 28,
-    lat: -9.6658,
-    lng: -35.7357,
-    capacity: 90,
-    currentOccupancy: 42,
-    specialties: ["SAE", "IST", "HIV", "PEP", "PrEP", "Saúde sexual"],
-    vaccines: ["Hepatite B", "HPV"],
-    medicines: ["PEP", "PrEP", "Testes rápidos"],
-    address: "Av. do Ferroviário / R. Mizael Domingues, 241, Centro, Maceió",
-    routeTime: "14 min",
-    phone: "(82) 3312-5290",
-    city: "Maceió",
-    source: "CNES/HospMap",
-  },
-  {
-    id: "upa-trapiche",
-    name: "UPA Trapiche",
-    type: "UPA",
-    status: "lotado",
-    waitTime: 118,
-    lat: -9.6768,
-    lng: -35.7565,
-    capacity: 82,
-    currentOccupancy: 80,
-    specialties: ["Urgência", "Estabilização", "Pediatria"],
-    vaccines: [],
-    medicines: ["Soro", "Antitérmicos"],
-    address: "Trapiche da Barra, Maceió",
-    routeTime: "18 min",
-    phone: "(82) 3312-5900",
-    city: "Maceió",
-    source: "HospMap",
-  },
-  {
-    id: "ubs-ponta-verde",
-    name: "UBS Ponta Verde",
-    type: "UBS",
-    status: "normal",
-    waitTime: 21,
-    lat: -9.6602,
-    lng: -35.7047,
-    capacity: 62,
-    currentOccupancy: 29,
-    specialties: ["Clínico Geral", "Enfermagem", "Vacinação"],
-    vaccines: ["Meningocócica C", "Hepatite B", "Febre amarela"],
-    medicines: ["Paracetamol", "Sais de reidratação"],
-    address: "Ponta Verde, Maceió",
-    routeTime: "13 min",
-    phone: "(82) 3312-5400",
-    city: "Maceió",
-    source: "HospMap",
-  },
-  {
-    id: "samu-farol",
-    name: "Base SAMU Farol",
-    type: "Emergência",
-    status: "normal",
-    waitTime: 0,
-    lat: -9.6488,
-    lng: -35.735,
-    capacity: 12,
-    currentOccupancy: 4,
-    specialties: ["192", "Regulação", "Suporte avançado"],
-    vaccines: [],
-    medicines: ["Atendimento móvel"],
-    address: "Farol, Maceió",
-    routeTime: "Emergência",
-    phone: "192",
-    city: "Maceió",
-    source: "HospMap",
-  },
-];
-
 const fallbackCenter: L.LatLngExpression = [-14.235, -51.9253];
+const INITIAL_RADIUS_METERS = 500;
+
+const focusOnNearbyRadius = (
+  map: L.Map,
+  location: Pick<UserLocation, "lat" | "lng">,
+  animate = true,
+) => {
+  // LatLng.toBounds calcula a área geográfica sem depender de uma Layer
+  // associada ao mapa. L.Circle.getBounds usa internamente `this._map` e
+  // quebra durante mount/HMR quando a camada ainda não foi adicionada.
+  const bounds = L.latLng(location.lat, location.lng).toBounds(INITIAL_RADIUS_METERS * 2);
+  map.fitBounds(bounds, {
+    animate,
+    padding: [28, 28],
+    maxZoom: 18,
+  });
+};
 const cookieName = "hospmap_location";
 
 const getStatusColor = (status: HealthUnit["status"]) => {
@@ -241,19 +92,71 @@ const getStatusColor = (status: HealthUnit["status"]) => {
   return "#ef4444";
 };
 
+const mapDistanceKm = (
+  origin: Pick<UserLocation, "lat" | "lng">,
+  destination: Pick<HealthUnit, "lat" | "lng">,
+) => {
+  const radius = 6371;
+  const dLat = ((destination.lat - origin.lat) * Math.PI) / 180;
+  const dLng = ((destination.lng - origin.lng) * Math.PI) / 180;
+  const lat1 = (origin.lat * Math.PI) / 180;
+  const lat2 = (destination.lat * Math.PI) / 180;
+  const value =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
+  return radius * 2 * Math.atan2(Math.sqrt(value), Math.sqrt(1 - value));
+};
+
 const getStatusLabel = (status: HealthUnit["status"]) => {
   if (status === "normal") return "Normal";
   if (status === "alta-demanda") return "Alta demanda";
   return "Lotado";
 };
 
-const unitIcon = (unit: HealthUnit, selected: boolean) =>
+const unitIcon = (unit: HealthUnit, selected: boolean, groupSize = 1) =>
   L.divIcon({
     className: "",
-    html: `<div class="map-unit-marker ${selected ? "is-selected" : ""}" style="--marker:${getStatusColor(unit.status)}"><span>${unit.type === "UBS" ? "+" : "H"}</span></div>`,
+    html: `<div class="map-unit-marker care-${unit.careLevel || "secundario"} ${selected ? "is-selected" : ""}"><span>${unit.type === "UBS" ? "✚" : unit.type === "UPA" ? "U" : unit.type === "Hospital" ? "H" : "E"}</span>${groupSize > 1 ? `<b class="map-unit-count">${groupSize}</b>` : ""}</div>`,
     iconSize: [42, 42],
     iconAnchor: [21, 21],
   });
+
+const unitDisplayPriority = (unit: HealthUnit) => {
+  if (unit.type === "Hospital" || unit.careLevel === "terciario") return 50;
+  if (unit.type === "UPA" || unit.type === "Emergência") return 40;
+  if (/\bPAM\b|POLICLINICA/i.test(unit.name)) return 35;
+  if (unit.type === "UBS" || unit.careLevel === "primario") return 30;
+  return 20;
+};
+
+const normalizedUnitAddress = (unit: HealthUnit) =>
+  unit.address.normalize("NFD").replace(/\p{Diacritic}/gu, "").toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
+
+const groupNearbyUnits = (units: HealthUnit[], thresholdMeters = 35) => {
+  const groups: HealthUnit[][] = [];
+  for (const unit of [...units].sort((left, right) => unitDisplayPriority(right) - unitDisplayPriority(left))) {
+    const group = groups.find((items) =>
+      normalizedUnitAddress(items[0]) === normalizedUnitAddress(unit) ||
+      mapDistanceKm(items[0], unit) * 1000 <= thresholdMeters,
+    );
+    if (group) group.push(unit);
+    else groups.push([unit]);
+  }
+  return groups.map((items) => ({
+    representative: [...items].sort((left, right) =>
+      unitDisplayPriority(right) - unitDisplayPriority(left) ||
+      left.name.localeCompare(right.name, "pt-BR"),
+    )[0],
+    items,
+  }));
+};
+
+const escapeMapHtml = (value: unknown) =>
+  String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
 
 const userIcon = L.divIcon({
   className: "",
@@ -319,6 +222,7 @@ const fetchRoadRoute = async (origin: UserLocation, destination: Pick<HealthUnit
 
 interface MapViewProps {
   units?: HealthUnit[];
+  loading?: boolean;
   onSelectUnit?: (unit: HealthUnit) => void;
   onLocationChange?: (location: UserLocation) => void;
   onLocationError?: () => void;
@@ -329,7 +233,8 @@ interface MapViewProps {
 }
 
 export function MapView({
-  units = healthUnits,
+  units = [],
+  loading = false,
   onSelectUnit,
   onLocationChange,
   onLocationError,
@@ -349,9 +254,41 @@ export function MapView({
   const [userLocation, setUserLocation] = useState<UserLocation | null>(null);
   const [locationStatus, setLocationStatus] = useState<"idle" | "asking" | "allowed" | "denied">("idle");
   const [showConsent, setShowConsent] = useState(() => !readLocationCookie());
-  const [legendOpen, setLegendOpen] = useState(false);
 
-  const routeTarget = useMemo(() => units.find((unit) => unit.id === showRouteToId), [showRouteToId, units]);
+  const mappableUnits = useMemo(() => units.filter((unit) => unit.mapEligible !== false), [units]);
+  const routeTarget = useMemo(
+    () => mappableUnits.find((unit) => unit.id === showRouteToId),
+    [showRouteToId, mappableUnits],
+  );
+  const nearestUnit = useMemo(() => {
+    if (!userLocation || mappableUnits.length === 0) return null;
+    return [...mappableUnits].sort(
+      (left, right) => mapDistanceKm(userLocation, left) - mapDistanceKm(userLocation, right),
+    )[0];
+  }, [mappableUnits, userLocation]);
+  const unitsWithinInitialRadius = useMemo(
+    () => userLocation ? mappableUnits.filter((unit) => mapDistanceKm(userLocation, unit) <= INITIAL_RADIUS_METERS / 1000) : [],
+    [mappableUnits, userLocation],
+  );
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (
+      !map ||
+      !userLocation ||
+      !nearestUnit ||
+      unitsWithinInitialRadius.length > 0 ||
+      selectedUnitId ||
+      showRouteToId
+    ) return;
+    map.fitBounds(
+      L.latLngBounds([
+        [userLocation.lat, userLocation.lng],
+        [nearestUnit.lat, nearestUnit.lng],
+      ]).pad(0.35),
+      { animate: true, maxZoom: 16, padding: [36, 36] },
+    );
+  }, [nearestUnit, selectedUnitId, showRouteToId, unitsWithinInitialRadius.length, userLocation]);
 
   useEffect(() => {
     if (!focusLocation) return;
@@ -359,7 +296,7 @@ export function MapView({
     setLocationCookie(focusLocation);
     setShowConsent(false);
     setLocationStatus("allowed");
-    mapRef.current?.setView([focusLocation.lat, focusLocation.lng], 14, { animate: true });
+    if (mapRef.current) focusOnNearbyRadius(mapRef.current, focusLocation);
   }, [focusLocation]);
 
   useEffect(() => {
@@ -379,7 +316,7 @@ export function MapView({
     setLocationCookie(location);
     onLocationChangeRef.current?.(location);
     if (shouldMove) {
-      mapRef.current?.setView([location.lat, location.lng], 14, { animate: true });
+      if (mapRef.current) focusOnNearbyRadius(mapRef.current, location);
     }
   };
 
@@ -419,11 +356,12 @@ export function MapView({
   useEffect(() => {
     if (!mapEl.current || mapRef.current) return;
 
+    const saved = readLocationCookie();
     const map = L.map(mapEl.current, {
       zoomControl: false,
       attributionControl: true,
       preferCanvas: true,
-    }).setView(fallbackCenter, 5);
+    }).setView(saved ? [saved.lat, saved.lng] : fallbackCenter, saved ? 16 : 5);
 
     L.control.zoom({ position: "bottomleft" }).addTo(map);
     const tileLayer = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
@@ -445,11 +383,10 @@ export function MapView({
     window.setTimeout(resizeMap, 800);
     window.addEventListener("resize", resizeMap);
 
-    const saved = readLocationCookie();
     if (saved) {
       setUserLocation(saved);
       onLocationChangeRef.current?.(saved);
-      map.setView([saved.lat, saved.lng], 14);
+      focusOnNearbyRadius(map, saved, false);
     } else {
       requestDeviceLocation();
     }
@@ -470,31 +407,31 @@ export function MapView({
 
     layerGroup.clearLayers();
 
-    units.forEach((unit) => {
+    groupNearbyUnits(mappableUnits).forEach(({ representative: unit, items }) => {
+      const selectedInGroup = items.some((item) => item.id === selectedUnitId || item.id === showRouteToId);
       const marker = L.marker([unit.lat, unit.lng], {
-        icon: unitIcon(unit, unit.id === selectedUnitId || unit.id === showRouteToId),
-        title: unit.name,
+        icon: unitIcon(unit, selectedInGroup, items.length),
+        title: items.length > 1 ? `${unit.name} e mais ${items.length - 1} unidades` : unit.name,
+        zIndexOffset: unitDisplayPriority(unit) * 100,
       });
 
-      marker.bindPopup(`
-        <strong>${unit.name}</strong><br />
-        ${unit.type} • ${getStatusLabel(unit.status)}<br />
-        Espera: ${unit.waitTime} min<br />
-        Ocupação: ${unit.currentOccupancy}/${unit.capacity}
-      `);
       const services = [
         unit.specialties.length ? `Faz: ${unit.specialties.join(", ")}` : "Faz: Atendimento em saude",
         unit.vaccines.length ? `Vacinas: ${unit.vaccines.join(", ")}` : "",
         unit.medicines.length ? `Medicamentos: ${unit.medicines.join(", ")}` : "",
       ].filter(Boolean);
       marker.bindPopup(`
-        <strong>${unit.name}</strong><br />
-        ${unit.type} - ${getStatusLabel(unit.status)}<br />
-        ${services.join("<br />")}<br />
-        Espera: ${unit.waitTime} min<br />
-        Ocupacao: ${unit.currentOccupancy}/${unit.capacity}
+        <strong>${escapeMapHtml(unit.name)}</strong><br />
+        ${escapeMapHtml(unit.type)} · Atenção ${escapeMapHtml(unit.careLevel || "secundária")}<br />
+        ${services.map(escapeMapHtml).join("<br />")}<br />
+        ${unit.cnes ? `CNES ${unit.cnes}<br />` : ""}
+        ${unit.distanceKm != null ? `${unit.distanceKm.toFixed(1)} km da localização` : ""}
+        ${items.length > 1 ? `<br /><strong>${items.length} unidades neste endereço.</strong><br />Clique para consultar a ficha completa.` : ""}
       `);
-      marker.on("click", () => onSelectUnitRef.current?.(unit));
+      marker.on("click", () => onSelectUnitRef.current?.({
+        ...unit,
+        coLocatedUnits: items.map((item) => ({ ...item, coLocatedUnits: undefined })),
+      }));
       marker.addTo(layerGroup);
     });
 
@@ -507,8 +444,8 @@ export function MapView({
       if (userLocation.accuracy) {
         L.circle([userLocation.lat, userLocation.lng], {
           radius: Math.min(userLocation.accuracy, 250),
-          color: "#5B4DFF",
-          fillColor: "#5B4DFF",
+          color: "#2563eb",
+          fillColor: "#2563eb",
           fillOpacity: 0.08,
           weight: 1,
         }).addTo(layerGroup);
@@ -525,11 +462,11 @@ export function MapView({
       }).addTo(layerGroup);
     }
 
-    if (!userLocation && units.length > 0 && !showRouteToId) {
-      const bounds = L.latLngBounds(units.map((unit) => [unit.lat, unit.lng] as L.LatLngExpression));
+    if (!userLocation && mappableUnits.length > 0 && !showRouteToId) {
+      const bounds = L.latLngBounds(mappableUnits.map((unit) => [unit.lat, unit.lng] as L.LatLngExpression));
       mapRef.current?.fitBounds(bounds.pad(0.22), { animate: true, maxZoom: 12 });
     }
-  }, [onSelectUnit, selectedUnitId, showRiskArea, showRouteToId, userLocation, units]);
+  }, [mappableUnits, onSelectUnit, selectedUnitId, showRiskArea, showRouteToId, userLocation]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -546,7 +483,7 @@ export function MapView({
       .then((route) => {
         routeRef.current?.remove();
         routeRef.current = L.polyline(route, {
-          color: "#5B4DFF",
+          color: "#2563eb",
           weight: 6,
           opacity: 0.9,
         }).addTo(map);
@@ -563,21 +500,44 @@ export function MapView({
   }, [routeTarget, userLocation]);
 
   return (
-    <div className="relative h-full min-h-[calc(100dvh-4rem)] w-full overflow-hidden bg-[#dfe9f5] dark:bg-[#070B14]">
-      <div className="absolute inset-0 bg-[linear-gradient(135deg,#dbeafe,#e0f2fe_45%,#bae6fd)] dark:bg-[linear-gradient(135deg,#07111f,#0b1730_50%,#06121e)]" />
+    <div className="relative h-full min-h-[calc(100dvh-4rem)] w-full overflow-hidden bg-[#dfe9f5] dark:bg-[#061411]">
+      <div className="absolute inset-0 bg-[linear-gradient(135deg,#dbeafe,#e0f2fe_45%,#bae6fd)] dark:bg-[linear-gradient(135deg,#061411,#0b211b_50%,#071813)]" />
       <div ref={mapEl} className="map-real absolute inset-0 z-0 size-full" aria-label="Mapa real com unidades de saude proximas" />
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-background/5 via-transparent to-background/20 dark:from-[#070B14]/30 dark:to-[#070B14]/55" />
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-background/5 via-transparent to-background/20 dark:from-[#061411]/30 dark:to-[#061411]/55" />
 
-      <Button
-        size="icon"
-        aria-label="Usar localização real do dispositivo"
-        className="absolute right-3 top-3 z-[500] size-12 rounded-full bg-card/95 text-foreground shadow-xl backdrop-blur hover:bg-card sm:right-4 sm:top-4"
-        onClick={requestDeviceLocation}
-      >
-        <LocateFixed className="size-5 text-[#5B4DFF]" />
-      </Button>
+      {!selectedUnitId && !showRouteToId && (
+        <div className="absolute right-3 top-3 z-[500] flex flex-col gap-2 sm:right-4 sm:top-4">
+          <Button
+            size="icon"
+            aria-label="Usar localização real do dispositivo"
+            className="size-12 rounded-full bg-card/95 text-foreground shadow-xl backdrop-blur hover:bg-card"
+            onClick={requestDeviceLocation}
+          >
+            <LocateFixed className="size-5 text-information" />
+          </Button>
+          {mappableUnits.length > 1 && (
+            <Button
+              size="icon"
+              variant="secondary"
+              aria-label="Ver toda a rede de atendimento"
+              title="Ver toda a rede"
+              className="size-12 rounded-full bg-card/95 text-foreground shadow-xl backdrop-blur hover:bg-card"
+              onClick={() => {
+                const map = mapRef.current;
+                if (!map) return;
+                map.fitBounds(
+                  L.latLngBounds(mappableUnits.map((unit) => [unit.lat, unit.lng] as L.LatLngExpression)).pad(0.08),
+                  { animate: true, padding: [32, 32], maxZoom: 15 },
+                );
+              }}
+            >
+              <Building2 className="size-5 text-teal-700" />
+            </Button>
+          )}
+        </div>
+      )}
 
-      {showConsent && locationStatus !== "denied" && (
+      {showConsent && locationStatus !== "denied" && !selectedUnitId && !showRouteToId && (
         <Card className="absolute inset-x-3 top-24 z-[500] rounded-3xl border-2 bg-card/95 p-4 shadow-2xl backdrop-blur md:left-auto md:right-5 md:w-[360px]">
           <div className="flex gap-3">
             <ShieldAlert className="mt-0.5 size-5 shrink-0 text-accent" />
@@ -607,32 +567,45 @@ export function MapView({
         </Card>
       )}
 
-<Button
-  size="sm"
-  variant="secondary"
-  className="absolute bottom-3 left-3 z-[500] rounded-full border !bg-violet-200 hover:!bg-violet-300 text-violet-950 shadow-xl backdrop-blur md:hidden"
-  onClick={() => setLegendOpen((current) => !current)}
->
-  Legenda
-</Button>
-
-      <Card className={`absolute bottom-16 left-3 z-[500] max-w-[calc(100%-1.5rem)] rounded-2xl border bg-card/95 p-3 shadow-xl backdrop-blur md:bottom-4 md:left-4 md:block md:max-w-[calc(100%-260px)] ${legendOpen ? "block" : "hidden"}`}>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <span className="flex items-center gap-2 text-sm text-foreground"><span className="size-3 rounded-full bg-[#22c55e]" />Normal</span>
-          <span className="flex items-center gap-2 text-sm text-foreground"><span className="size-3 rounded-full bg-[#eab308]" />Alta demanda</span>
-          <span className="flex items-center gap-2 text-sm text-foreground"><span className="size-3 rounded-full bg-[#ef4444]" />Lotado</span>
-          <span className="flex items-center gap-2 text-sm text-red-600 dark:text-red-300"><AlertTriangle className="size-4" />Risco</span>
-          <span className="flex items-center gap-2 text-sm text-[#5B4DFF]"><Navigation2 className="size-4" />Sua posição</span>
-          <span className="hidden items-center gap-2 text-sm text-foreground sm:flex"><Cross className="size-4" />UBS</span>
-          <span className="hidden items-center gap-2 text-sm text-foreground sm:flex"><Building2 className="size-4" />Hospital/UPA</span>
-          <span className="hidden items-center gap-2 text-sm text-foreground sm:flex"><Syringe className="size-4" />Vacinação</span>
-        </div>
-      </Card>
-
       {locationStatus === "asking" && (
         <div className="absolute left-1/2 top-1/2 z-[500] -translate-x-1/2 -translate-y-1/2 rounded-full bg-card/95 px-4 py-2 text-sm shadow-xl backdrop-blur">
           Solicitando localização...
         </div>
+      )}
+
+      {!loading && mappableUnits.length === 0 && locationStatus !== "asking" && (
+        <Card className="absolute left-1/2 top-1/2 z-[550] w-[min(90vw,360px)] -translate-x-1/2 -translate-y-1/2 rounded-3xl border bg-card/98 p-5 text-center shadow-2xl backdrop-blur">
+          <p className="font-semibold">Nenhuma unidade carregada</p>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Tente atualizar sua localização ou pesquisar novamente pelo endereço, cidade e UF.
+          </p>
+        </Card>
+      )}
+
+      {loading && mappableUnits.length === 0 && (
+        <Card className="absolute left-1/2 top-1/2 z-[550] flex -translate-x-1/2 -translate-y-1/2 items-center gap-3 rounded-full border bg-card/98 px-5 py-3 text-sm shadow-xl backdrop-blur">
+          <span className="size-4 animate-spin rounded-full border-2 border-teal-600 border-t-transparent" />
+          Buscando unidades oficiais…
+        </Card>
+      )}
+
+      {userLocation && mappableUnits.length > 0 && unitsWithinInitialRadius.length === 0 && nearestUnit && !selectedUnitId && !showRouteToId && (
+        <Card className="absolute inset-x-3 bottom-24 z-[550] mx-auto max-w-sm rounded-2xl border bg-card/98 p-3 shadow-xl backdrop-blur md:bottom-auto md:left-auto md:right-4 md:top-20 md:mx-0">
+          <p className="text-sm font-semibold">Nenhuma unidade em até 500 m</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            A mais próxima é {nearestUnit.name}, a {mapDistanceKm(userLocation, nearestUnit).toFixed(1)} km.
+          </p>
+          <Button
+            variant="outline"
+            className="mt-2 h-9 w-full rounded-xl text-xs"
+            onClick={() => {
+              mapRef.current?.setView([nearestUnit.lat, nearestUnit.lng], 16, { animate: true });
+              onSelectUnitRef.current?.(nearestUnit);
+            }}
+          >
+            Ver unidade mais próxima
+          </Button>
+        </Card>
       )}
     </div>
   );

@@ -59,7 +59,33 @@ Para definir o idioma de resposta do chat globalmente, use a variável de ambien
 VITE_CHAT_LANGUAGE=PT
 ```
 
+Para refinar nomes e coordenadas do CNES com o Google Places, configure uma chave exclusivamente no servidor:
+
+```bash
+GOOGLE_MAPS_API_KEY=...
+```
+
+A chave deve ter acesso somente à Places API (New) e restrições adequadas. Ela nunca deve usar o prefixo `VITE_`. Sem a chave, o sistema continua usando as coordenadas oficiais do CNES.
+
 Os valores suportados são `PT`, `EN` e `ES`. Se não definida, o idioma padrão será `PT`. O seletor no chat altera esse idioma global em runtime e envia a escolha como campo separado da mensagem.
+
+### Fontes de notificações epidemiológicas
+
+O HospMap não acessa notificações individuais nem dados pessoais. Os conectores abaixo devem apontar para endpoints públicos, agregados ou institucionalmente autorizados que retornem JSON:
+
+```bash
+ESUS_SINAN_PUBLIC_ALERTS_URL=https://endpoint-autorizado/alertas
+SISSGEO_PUBLIC_ALERTS_URL=https://endpoint-autorizado/alertas
+ESUS_NOTIFICA_PUBLIC_ALERTS_URL=https://endpoint-autorizado/alertas
+# Opcional, caso os endpoints usem o mesmo bearer token:
+HEALTH_ALERTS_API_TOKEN=...
+```
+
+O backend acrescenta à consulta `codigo_municipio`, `municipio`, `lat` e `lng`. Cada registro precisa conter um identificador estável, título, resumo e data de publicação. Sem um conector autorizado, a fonte aparece como “não configurada” e nenhum alerta artificial é criado.
+
+O SISS-Geo possui ainda uma integração pública nativa: quando `SISSGEO_PUBLIC_ALERTS_URL` não é definida, o backend consulta o mapa aberto oficial e transforma observações públicas do município em avisos informativos. Esses itens são identificados explicitamente como registros de fauna e não como surtos ou doenças confirmadas.
+
+As APIs operacionais do e-SUS Notifica exigem habilitação do gestor e cadastramento de IP. Não coloque credenciais ou dados identificáveis em variáveis expostas ao Vite (`VITE_*`).
 
 ## Documentação de triagem e dados
 
@@ -89,6 +115,42 @@ Depois de alterar variáveis na Vercel, faça novo deploy. O `.env` local não �
 
 O arquivo `vercel.json` já define o framework Vite, o diretório de saída e fallback para `index.html`.
 
+## Ficha completa do CNES
+
+A rota abaixo consulta sob demanda os serviços públicos usados pela ficha oficial do CNES e agrega identificação, horários, caracterização, atendimentos, infraestrutura, serviços, equipamentos, profissionais, equipes, habilitações e módulos especializados:
+
+```text
+/api/cnes-details?cnes=9899294
+```
+
+O formato padrão é XML. Para diagnóstico ou integração em JSON:
+
+```text
+/api/cnes-details?cnes=9899294&format=json
+```
+
+Os resultados são armazenados em cache por uma hora. A consulta detalhada não é executada durante a movimentação do mapa, evitando dezenas de requisições desnecessárias ao portal oficial.
+
+### Payload informativo gerado por IA
+
+A rota abaixo consulta a ficha completa, remove campos vazios, limita listas excessivamente grandes e usa o provedor de IA configurado para criar um resumo estruturado com evidências e limitações:
+
+```text
+/api/cnes-insights?cnes=9899294
+```
+
+O payload inclui identificação, acesso, horários, perfil assistencial, estrutura, equipes, capacidades cadastradas, orientações antes de ir, inconsistências, módulos indisponíveis e confiança. A IA é instruída a não inferir disponibilidade atual nem expor identificadores pessoais de profissionais.
+
+Opcionalmente, use um modelo diferente do modelo de triagem:
+
+```bash
+CNES_ANALYSIS_MODEL=gpt-4o-mini
+```
+
 ## CI/CD
 
 Os workflows `.github/workflows/ci.yml` e `.github/workflows/ci-cd.yml` rodam `npm ci`, `npm run typecheck` e `npm run build` em pull requests e pushes. O deploy de produção fica com a integração nativa da Vercel conectada ao repositório, evitando dois deploys concorrentes.
+
+## Concorrência e resiliência
+
+O backend separa queries e commands, usa idempotência na triagem, single-flight para impedir cache stampede, stale-while-revalidate e filas internas de outbox/DLQ. A implementação e seus limites em ambiente serverless estão descritos em [docs/arquitetura-resiliencia.md](docs/arquitetura-resiliencia.md).

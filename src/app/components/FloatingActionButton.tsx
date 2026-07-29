@@ -18,31 +18,31 @@ export function FloatingActionButton({ onStartTriage, chatOpen = false, onFocusC
       icon: MessageSquare,
       label: "Conversar por Texto",
       mode: "text" as const,
-      color: "bg-[#003B8E] hover:bg-[#003B8E]/90",
+      color: "bg-brand hover:bg-brand/90",
     },
     {
       icon: Mic,
       label: "Gravar Áudio",
       mode: "audio" as const,
-      color: "bg-[#5B4DFF] hover:bg-[#5B4DFF]/90",
+      color: "bg-brand hover:bg-brand/90",
     },
     {
       icon: Camera,
       label: "Enviar Foto",
       mode: "photo" as const,
-      color: "bg-[#2563eb] hover:bg-[#2563eb]/90",
+      color: "bg-brand hover:bg-brand/90",
     },
     {
       icon: Zap,
       label: "Perguntas Rápidas",
       mode: "quick" as const,
-      color: "bg-[#1a4d7a] hover:bg-[#1a4d7a]/90",
+      color: "bg-brand hover:bg-brand/90",
     },
     {
       icon: Languages,
       label: "Tradução Multilíngue",
       mode: "translate" as const,
-      color: "bg-[#0f766e] hover:bg-[#0f766e]/90",
+      color: "bg-brand hover:bg-brand/90",
     },
   ];
 
@@ -94,8 +94,8 @@ export function FloatingActionButton({ onStartTriage, chatOpen = false, onFocusC
           setIsOpen(false);
           onStartTriage("auto");
         }}
-        className={`h-14 rounded-full px-4 text-white shadow-2xl shadow-accent/30 transition-all duration-300 dark:shadow-[0_0_26px_rgba(91,77,255,0.36)] ${
-          isOpen ? "bg-destructive hover:bg-destructive/90" : chatOpen ? "bg-[#075E54] hover:bg-[#075E54]/90" : "bg-accent hover:bg-accent/90"
+        className={`h-14 rounded-full px-4 text-white shadow-2xl shadow-accent/30 transition-all duration-300 dark:shadow-[0_0_26px_rgba(20,184,166,0.32)] ${
+          isOpen ? "bg-destructive hover:bg-destructive/90" : "bg-accent hover:bg-accent/90"
         }`}
       >
         {isOpen ? <Plus className="mr-1 size-5 rotate-45" /> : <MessageCircle className="mr-2 size-5" />}

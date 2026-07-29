@@ -2,6 +2,9 @@ type PlaceResult = {
   display_name: string;
   lat: string;
   lon: string;
+  address?: {
+    country_code?: string;
+  };
 };
 
 export default async function handler(request: any, response: any) {
@@ -36,6 +39,7 @@ export default async function handler(request: any, response: any) {
         label: place.display_name,
         lat: Number(place.lat),
         lng: Number(place.lon),
+        countryCode: String(place.address?.country_code || "").toUpperCase(),
       }))
       .filter((place) => Number.isFinite(place.lat) && Number.isFinite(place.lng));
 

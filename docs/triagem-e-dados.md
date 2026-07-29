@@ -94,6 +94,9 @@ O backend aplica estas travas:
    - Picada de cobra: Hospital Escola Dr. Helvio Auto quando presente; caso contrario, hospital/urgencia com capacidade similar.
    - Arranhao ou ferida leve: UBS/postinho para limpeza e curativo.
    - Ferida aberta profunda, corte profundo ou possivel ponto: UPA.
+   - Mordida de cachorro/cao com relato de exposicao em curso ("cachorro me mordeu", "fui mordido"): risco alto, Hospital Escola Dr. Helvio Auto/HDT para avaliacao de raiva.
+   - Pergunta informativa sobre onde tomar a vacina/imunizacao contra raiva, sem relato de mordida, arranhao ou contato recente com animal: e tratada como busca de ponto de vacinacao, nao como emergencia. O backend filtra as unidades reais recebidas do mapa por `vaccines`/especialidades com sala de imunizacao cadastrada no CNES e recomenda a mais proxima; se nenhuma unidade real atender, a resposta diz explicitamente que a informacao nao foi encontrada na base oficial, em vez de inventar uma unidade. O cadastro do CNES nao informa qual imunobiologico especifico esta em estoque no momento, entao a resposta sempre pede confirmacao por telefone antes de o usuario sair de casa.
 5. O texto exibido sempre reforca que e triagem, nao diagnostico definitivo.
+6. As unidades fixas de referencia (Hospital Escola Dr. Helvio Auto e PAM Salgadinho - Bloco I) so sao adicionadas automaticamente a lista quando a requisicao informa municipio/codigo IBGE de Maceio-AL (`municipality`/`municipalityCode` no corpo de `/api/triage`, preenchidos pelo frontend a partir do reverse-geocode ja usado nos alertas regionais). Fora de Maceio-AL, a triagem so recomenda unidades reais recebidas no payload.
 
 Assim, a IA serve para reconhecer padroes em texto, audio e imagem; a escolha de atencao primaria, secundaria ou terciaria passa por regras locais e unidades reais do mapa.
