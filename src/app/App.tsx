@@ -822,6 +822,12 @@ function UnitBottomSheet({
             </p>
           )}
           <p className="text-sm text-muted-foreground">{unit.address}</p>
+          {unit.phone && (
+            <a href={`tel:${unit.phone.replace(/\D/g, "")}`} className="mt-2 inline-flex items-center gap-1.5 text-sm text-teal-700 hover:underline">
+              <Phone className="size-4" />
+              {unit.phone}
+            </a>
+          )}
         </div>
         <Button size="icon" variant="ghost" className="rounded-full" onClick={onClose}>
           <X className="size-5" />
