@@ -8,14 +8,14 @@ import {
   executeIdempotent,
   fingerprint,
   IdempotencyConflictError,
-} from "./_lib/resilience.ts";
+} from "./_lib/resilience.js";
 import {
   PAM_SALGADINHO_ADDRESS,
   PAM_SALGADINHO_LAT,
   PAM_SALGADINHO_LNG,
   PAM_SALGADINHO_NAME,
   PAM_SALGADINHO_PHONE,
-} from "./_lib/pamSalgadinho.ts";
+} from "./_lib/pamSalgadinho.js";
 
 type Attachment = {
   kind: "image" | "audio";

@@ -1,4 +1,4 @@
-import { cachedQuery } from "./_lib/resilience.ts";
+import { cachedQuery } from "./_lib/resilience.js";
 
 type AlertSource = "e-SUS Sinan" | "SISS-Geo" | "e-SUS VS / Notifica" | "Ministério da Saúde / PNI";
 

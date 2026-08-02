@@ -1,4 +1,4 @@
-import { cachedQuery } from "./_lib/resilience.ts";
+import { cachedQuery } from "./_lib/resilience.js";
 import {
   PAM_BLOCKS_SOURCE,
   PAM_CURRENT_SOURCE,
@@ -9,7 +9,7 @@ import {
   PAM_SALGADINHO_PHONE,
   matchesPamSalgadinho,
   pamSalgadinhoSections,
-} from "./_lib/pamSalgadinho.ts";
+} from "./_lib/pamSalgadinho.js";
 
 type CareLevel = "primario" | "secundario" | "terciario";
 

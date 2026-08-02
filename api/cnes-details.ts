@@ -1,4 +1,4 @@
-import { cachedQuery } from "./_lib/resilience.ts";
+import { cachedQuery } from "./_lib/resilience.js";
 
 const CNES_ORIGIN = "https://estabelecimentos.saude.gov.br";
 const CNES_REFERER = `${CNES_ORIGIN}/pages/estabelecimentos/consulta.jsp`;

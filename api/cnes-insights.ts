@@ -2,8 +2,8 @@
 import process from "process";
 import OpenAI from "openai";
 import { GoogleGenerativeAI } from "@google/generative-ai";
-import { fetchCnesPayload } from "./cnes-details.ts";
-import { cachedQuery } from "./_lib/resilience.ts";
+import { fetchCnesPayload } from "./cnes-details.js";
+import { cachedQuery } from "./_lib/resilience.js";
 
 const cleanEnv = (value?: string) => value?.trim().replace(/^["']|["']$/g, "");
 const baseUrl = cleanEnv(process.env.OPENAI_BASE_URL);
