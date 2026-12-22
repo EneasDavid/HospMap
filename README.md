@@ -154,3 +154,8 @@ Os workflows `.github/workflows/ci.yml` e `.github/workflows/ci-cd.yml` rodam `n
 ## Concorrência e resiliência
 
 O backend separa queries e commands, usa idempotência na triagem, single-flight para impedir cache stampede, stale-while-revalidate e filas internas de outbox/DLQ. A implementação e seus limites em ambiente serverless estão descritos em [docs/arquitetura-resiliencia.md](docs/arquitetura-resiliencia.md).
+
+
+## Escopo técnico e limites de utilização
+
+O HospMap demonstra integração de fontes de dados públicos, funções serverless, processamento de respostas estruturadas e uma interface mobile-first. É um projeto técnico de apoio informativo: a triagem automatizada não constitui diagnóstico médico, não garante disponibilidade de atendimento e não substitui avaliação de profissionais de saúde. Toda demonstração deve usar exemplos fictícios ou dados não identificáveis, respeitando a finalidade das fontes e a privacidade do usuário.
