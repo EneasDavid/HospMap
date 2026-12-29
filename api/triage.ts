@@ -3,6 +3,7 @@ import process from "process";
 import { Buffer } from "buffer";
 import OpenAI, { toFile } from "openai";
 import { GoogleGenerativeAI } from "@google/generative-ai";
+import { groqModel, groqTextModel, groqVisionModel } from "./_lib/models.js";
 import {
   enqueueOutbox,
   executeIdempotent,
@@ -45,16 +46,10 @@ type HealthUnitInput = {
 const cleanEnv = (value?: string) => value?.trim().replace(/^["']|["']$/g, "");
 const openAIBaseUrl = cleanEnv(process.env.OPENAI_BASE_URL);
 const isGroq = openAIBaseUrl?.includes("api.groq.com");
-const groqTextModel = "llama-3.3-70b-versatile";
-const groqVisionModel = "llama-4-scout-17b-16e-instruct";
 const requestedTriageModel = cleanEnv(process.env.OPENAI_TRIAGE_MODEL);
 const requestedVisionModel = cleanEnv(process.env.OPENAI_VISION_MODEL);
-const triageModel = isGroq && (!requestedTriageModel || requestedTriageModel.startsWith("gpt-"))
-  ? groqTextModel
-  : requestedTriageModel || "gpt-4o-mini";
-const visionModel = isGroq && (!requestedVisionModel || requestedVisionModel.startsWith("gpt-"))
-  ? groqVisionModel
-  : requestedVisionModel || groqVisionModel;
+const triageModel = isGroq ? groqModel(requestedTriageModel, groqTextModel) : requestedTriageModel || "gpt-4o-mini";
+const visionModel = isGroq ? groqModel(requestedVisionModel, groqVisionModel) : requestedVisionModel || triageModel;
 const transcriptionModel = cleanEnv(process.env.OPENAI_TRANSCRIPTION_MODEL) || "gpt-4o-mini-transcribe";
 const geminiModel = cleanEnv(process.env.GEMINI_TRIAGE_MODEL) || "gemini-1.5-flash";
 const aiProvider = (cleanEnv(process.env.AI_PROVIDER) || (process.env.GEMINI_API_KEY ? "gemini" : "openai")).toLowerCase();
@@ -192,7 +187,7 @@ const chooseUnit = (units: HealthUnitInput[], kind: UnitKind) => {
 };
 
 const visualCareKind = (result: TriageResult, evidence = ""): UnitKind | null => {
-  const text = normalize(`${evidence} ${result.summary} ${result.possibleProblem} ${result.redFlags.join(" ")}`);
+  const text = normalize(`${evidence} ${result.summary} ${result.possibleProblem}`);
 
   if (/sexo|sexual|camisinha|preservativo|sem protecao|transei|transa|relacao|relacao sexual|\bist\b|\bdst\b|\bhiv\b|\baids\b|\bpep\b|\bprep\b|gonorreia|sifilis|clamidia|corrimento genital|ferida genital/.test(text)) {
     return "pam";
@@ -235,8 +230,9 @@ const alignUnitWithClinicalLevel = (result: TriageResult, units: HealthUnitInput
 };
 
 const withRuleOverrides = (result: TriageResult, units: HealthUnitInput[], evidence = ""): TriageResult => {
+  // redFlags fica de fora: são sinais para a pessoa vigiar, não sintomas que ela relatou.
   const text = normalize(
-    `${evidence} ${result.summary} ${result.possibleProblem} ${result.woundSeverity} ${result.careLevel} ${result.redFlags.join(" ")}`,
+    `${evidence} ${result.summary} ${result.possibleProblem} ${result.woundSeverity} ${result.careLevel}`,
   );
   const strokeLike =
     /pior dor de cabeca da minha vida|pior dor da minha vida|dor de cabeca explosiva|dor de cabeca subita|cefaleia subita|cefaleia explosiva|avc|derrame|boca torta|fala enrolada|fraqueza em um lado|perda de forca/.test(text);
