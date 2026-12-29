@@ -6,7 +6,8 @@
   "scripts": {
     "build": "vite build",
     "typecheck": "tsc --noEmit",
-    "ci": "npm run typecheck && npm run build",
+    "test": "node --test test/*.test.mjs",
+    "ci": "npm run typecheck && npm test && npm run build",
     "dev": "vite",
     "preview": "vite preview"
   },

@@ -4,6 +4,7 @@ import OpenAI from "openai";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import { fetchCnesPayload } from "./cnes-details.js";
 import { cachedQuery } from "./_lib/resilience.js";
+import { groqModel, groqTextModel } from "./_lib/models.js";
 
 const cleanEnv = (value?: string) => value?.trim().replace(/^["']|["']$/g, "");
 const baseUrl = cleanEnv(process.env.OPENAI_BASE_URL);
@@ -12,7 +13,8 @@ const provider = (cleanEnv(process.env.AI_PROVIDER) || (process.env.GEMINI_API_K
 const apiKey = isGroq
   ? cleanEnv(process.env.GROQ_API_KEY) || cleanEnv(process.env.OPENAI_API_KEY)
   : cleanEnv(process.env.OPENAI_API_KEY) || cleanEnv(process.env.GROQ_API_KEY);
-const modelName = cleanEnv(process.env.CNES_ANALYSIS_MODEL) || cleanEnv(process.env.OPENAI_TRIAGE_MODEL) || (isGroq ? "llama-3.3-70b-versatile" : "gpt-4o-mini");
+const requestedModel = cleanEnv(process.env.CNES_ANALYSIS_MODEL) || cleanEnv(process.env.OPENAI_TRIAGE_MODEL);
+const modelName = isGroq ? groqModel(requestedModel, groqTextModel) : requestedModel || "gpt-4o-mini";
 const geminiModel = cleanEnv(process.env.GEMINI_TRIAGE_MODEL) || "gemini-1.5-flash";
 
 const compactLargeArrays = (value: any, key = ""): any => {

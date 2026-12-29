@@ -40,8 +40,8 @@ Para Groq, mantenha `AI_PROVIDER=openai` e use a URL compativel:
 OPENAI_API_KEY=gsk_...
 # ou GROQ_API_KEY=gsk_...
 OPENAI_BASE_URL=https://api.groq.com/openai/v1
-OPENAI_TRIAGE_MODEL=llama-3.3-70b-versatile
-OPENAI_VISION_MODEL=llama-4-scout-17b-16e-instruct
+OPENAI_TRIAGE_MODEL=openai/gpt-oss-120b
+OPENAI_VISION_MODEL=qwen/qwen3.8-27b
 OPENAI_TRANSCRIPTION_MODEL=whisper-large-v3
 ```
 
@@ -105,8 +105,8 @@ Para Groq online na Vercel, use uma chave real que começa com `gsk_`:
 ```bash
 OPENAI_API_KEY=gsk_...
 OPENAI_BASE_URL=https://api.groq.com/openai/v1
-OPENAI_TRIAGE_MODEL=llama-3.3-70b-versatile
-OPENAI_VISION_MODEL=llama-4-scout-17b-16e-instruct
+OPENAI_TRIAGE_MODEL=openai/gpt-oss-120b
+OPENAI_VISION_MODEL=qwen/qwen3.8-27b
 OPENAI_TRANSCRIPTION_MODEL=whisper-large-v3
 AI_PROVIDER=openai
 ```

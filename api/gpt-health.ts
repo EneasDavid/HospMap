@@ -2,20 +2,15 @@
 import process from "process";
 import OpenAI from "openai";
 import { GoogleGenerativeAI } from "@google/generative-ai";
+import { groqModel, groqTextModel, groqVisionModel } from "./_lib/models.js";
 
 const cleanEnv = (value?: string) => value?.trim().replace(/^["']|["']$/g, "");
 const openAIBaseUrl = cleanEnv(process.env.OPENAI_BASE_URL);
 const isGroq = openAIBaseUrl?.includes("api.groq.com");
-const groqTextModel = "llama-3.3-70b-versatile";
-const groqVisionModel = "llama-4-scout-17b-16e-instruct";
 const requestedTriageModel = cleanEnv(process.env.OPENAI_TRIAGE_MODEL);
 const requestedVisionModel = cleanEnv(process.env.OPENAI_VISION_MODEL);
-const triageModel = isGroq && (!requestedTriageModel || requestedTriageModel.startsWith("gpt-"))
-  ? groqTextModel
-  : requestedTriageModel || "gpt-4o-mini";
-const visionModel = isGroq && (!requestedVisionModel || requestedVisionModel.startsWith("gpt-"))
-  ? groqVisionModel
-  : requestedVisionModel || groqVisionModel;
+const triageModel = isGroq ? groqModel(requestedTriageModel, groqTextModel) : requestedTriageModel || "gpt-4o-mini";
+const visionModel = isGroq ? groqModel(requestedVisionModel, groqVisionModel) : requestedVisionModel || triageModel;
 const geminiModel = cleanEnv(process.env.GEMINI_TRIAGE_MODEL) || "gemini-1.5-flash";
 const aiProvider = (cleanEnv(process.env.AI_PROVIDER) || (process.env.GEMINI_API_KEY ? "gemini" : "openai")).toLowerCase();
 const openAICompatibleKey = isGroq
@@ -89,7 +84,8 @@ export default async function handler(request: any, response: any) {
     const result = await client.chat.completions.create({
       model: triageModel,
       messages: [{ role: "user", content: "Responda apenas OK." }],
-      max_tokens: 20,
+      // Modelos que raciocinam gastam parte do limite antes de responder.
+      max_tokens: 300,
     });
     const text = result.choices[0]?.message?.content || "";
 
